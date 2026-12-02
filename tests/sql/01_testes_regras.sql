@@ -135,6 +135,7 @@ begin
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', '  ')$q$,
     teste.id('cam'), teste.id('obra'), teste.dia(1), teste.id('cat')), 'justificativa', 'justificativa obrigatória');
   perform teste.erro(format($q$select public.aprovar_solicitacao(%L)$q$, s.id), 'permissão', 'solicitante NÃO aprova');
+  perform teste.erro(format($q$select public.reabrir_solicitacao(%L, 'motivo qualquer')$q$, teste.id('aprov')), 'permissão', 'solicitante NÃO desfaz conclusão');
   perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'quero')$q$, s.id), 'permissão', 'solicitante NÃO cancela (só admin)');
   perform teste.erro($q$insert into public.solicitacoes (caminhao_id, obra_id, solicitante_id, data, periodo, categoria_id, categoria_nome, descricao, justificativa) select teste.id('cam'), teste.id('obra'), teste.id('sol2'), teste.dia(5), 'manha', teste.id('cat'), 'x', 'abc', 'abc'$q$, 'permission denied', 'inserção direta na tabela bloqueada (identidade não pode ser forjada)');
 end $$;
@@ -257,6 +258,7 @@ do $$ declare s public.solicitacoes; begin
   perform teste.ok((select count(*) from public.vw_agenda) > 0, 'motorista vê a agenda consolidada');
   perform teste.erro(format($q$select public.aprovar_solicitacao(%L)$q$, s.id), 'permissão', 'motorista NÃO aprova');
   perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'x')$q$, s.id), 'permissão', 'motorista NÃO cancela');
+  perform teste.erro(format($q$select public.reabrir_solicitacao(%L, 'motivo qualquer')$q$, s.id), 'permissão', 'motorista NÃO desfaz conclusão');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
     teste.id('cam'), teste.id('obra'), teste.dia(5), teste.id('cat')), 'permissão', 'motorista NÃO solicita');
   s := public.iniciar_atendimento(s.id);
@@ -274,6 +276,26 @@ do $$ declare s public.solicitacoes; begin
   perform teste.ok(exists (select 1 from public.notificacoes where tipo = 'atendimento_finalizado'), 'admin notificado da finalização');
   s := public.concluir_solicitacao(s.id, 'Validado');
   perform teste.ok(s.status = 'concluida' and not exists (select 1 from public.ocupacoes where origem_id = s.id), 'conclusão administrativa libera o período');
+  -- desfazer conclusão (concluída por engano)
+  perform teste.erro(format($q$select public.reabrir_solicitacao(%L, '')$q$, s.id), 'motivo', 'desfazer conclusão exige motivo');
+  s := public.reabrir_solicitacao(s.id, 'Concluída por engano');
+  perform teste.ok(s.status = 'aprovada' and exists (select 1 from public.ocupacoes where origem_id = s.id),
+    'desfazer conclusão volta para aprovada e reserva o período de novo');
+  perform teste.ok(s.execucao = 'finalizada', 'atendimento finalizado pelo motorista continua finalizado');
+  perform teste.ok(exists (select 1 from public.solicitacao_historico where solicitacao_id = s.id and tipo = 'reabertura' and texto like '%Concluída por engano%'),
+    'reabertura registrada no histórico com o motivo');
+  perform teste.ok(exists (select 1 from public.auditoria where tabela = 'solicitacoes' and registro_id = s.id::text and justificativa like 'Conclusão desfeita%'),
+    'reabertura registrada na auditoria');
+  reset role;
+  perform teste.ok(exists (select 1 from public.notificacoes where tipo = 'reabertura' and usuario_id = s.solicitante_id), 'solicitante notificado da reabertura');
+  set role authenticated;
+  perform teste.erro(format($q$select public.reabrir_solicitacao(%L, 'de novo')$q$, s.id), 'Somente solicitações concluídas', 'só reabre o que está concluído');
+  s := public.concluir_solicitacao(s.id, 'Validado de novo');
+  -- período ocupado por outro enquanto estava concluída: reabrir é recusado e nada muda
+  insert into public.bloqueios (caminhao_id, data, periodo, motivo) values (s.caminhao_id, s.data, s.periodo, 'Revisão');
+  perform teste.erro(format($q$select public.reabrir_solicitacao(%L, 'Concluída por engano')$q$, s.id), 'CONFLITO DE AGENDA',
+    'desfazer conclusão é recusado se o período já foi ocupado');
+  perform teste.ok((select status from public.solicitacoes where id = s.id) = 'concluida', 'após a recusa a solicitação continua concluída');
   -- cancelamento
   s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), teste.dia(6), 'manha', teste.id('cat'), 'Desc', 'Just');
   perform public.aprovar_solicitacao(s.id);

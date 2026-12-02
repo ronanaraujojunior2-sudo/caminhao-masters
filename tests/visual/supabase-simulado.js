@@ -26,14 +26,17 @@ const obras = [
   ...Array.from({ length: 28 }, (_, i) => ({ id: 'ob' + i, nome: `Obra Teste ${String(i + 1).padStart(2, '0')}`, endereco: null, responsavel_nome: 'Responsável Teste', ativa: true })),
 ];
 const base = (o) => ({ obra_endereco: obras.find((x) => x.id === o)?.endereco, obra_responsavel: obras.find((x) => x.id === o)?.responsavel_nome, obra_telefone: '(92) 90000-0001', obra_id: o, obra_nome: obras.find((x) => x.id === o)?.nome, caminhao_id: CAM });
+// Dia da semana atual que não coincide com HOJE (os exemplos não podem cobrir os itens de hoje,
+// senão o resultado do teste dependeria do dia da semana em que ele roda).
+const outro = (n) => (dia(n) === HOJE ? dia(n === 4 ? 3 : n + 1) : dia(n));
 const agenda = [
-  { origem: 'solicitacao', id: 's1', numero: 11, data: dia(0), periodo: 'manha', situacao: 'concluido', status: 'concluida', execucao: 'finalizada', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Entrega de materiais', descricao: 'Entrega de blocos cerâmicos' },
+  { origem: 'solicitacao', id: 's1', numero: 11, data: outro(0), periodo: 'manha', situacao: 'concluido', status: 'concluida', execucao: 'finalizada', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Entrega de materiais', descricao: 'Entrega de blocos cerâmicos' },
   { origem: 'solicitacao', id: 's2', numero: 12, data: HOJE, periodo: 'manha', situacao: 'em_atendimento', status: 'aprovada', execucao: 'em_atendimento', prioridade: 'alta', ...base(O2), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Transporte de materiais', descricao: 'Transporte de vergalhões e telas soldadas', local_especifico: 'Bloco B — acesso lateral', observacoes: 'Levar cintas extras', execucao_inicio: hoje.toISOString() },
   { origem: 'solicitacao', id: 's3', numero: 13, data: HOJE, periodo: 'tarde', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Movimentação de materiais dentro da obra', descricao: 'Içar caixa d’água para a laje' },
   { origem: 'solicitacao', id: 's4', numero: 14, data: dia(7), periodo: 'manha', situacao: 'reservado', status: 'pendente', execucao: 'aguardando', prioridade: 'normal', ...base(O2), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Retirada de materiais', descricao: 'Retirada de entulho metálico' },
-  { origem: 'bloqueio', id: 'b1', data: dia(4), periodo: 'tarde', situacao: 'bloqueado', status: 'bloqueado', categoria: 'Bloqueio', descricao: 'Uso interno do escritório', caminhao_id: CAM },
-  { origem: 'atividade', id: 'a1', data: dia(2), periodo: 'manha', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', obra_responsavel: 'Oficina Exemplo', caminhao_id: CAM },
-  { origem: 'atividade', id: 'a1', data: dia(2), periodo: 'tarde', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', caminhao_id: CAM },
+  { origem: 'bloqueio', id: 'b1', data: outro(4), periodo: 'tarde', situacao: 'bloqueado', status: 'bloqueado', categoria: 'Bloqueio', descricao: 'Uso interno do escritório', caminhao_id: CAM },
+  { origem: 'atividade', id: 'a1', data: outro(2), periodo: 'manha', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', obra_responsavel: 'Oficina Exemplo', caminhao_id: CAM },
+  { origem: 'atividade', id: 'a1', data: outro(2), periodo: 'tarde', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', caminhao_id: CAM },
   { origem: 'solicitacao', id: 's5', numero: 15, data: dia(8), periodo: 'tarde', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Apoio operacional à obra', descricao: 'Apoio na montagem de andaimes' },
 ];
 const solicitacoes = agenda.filter((a) => a.origem === 'solicitacao').map((a) => ({
@@ -64,7 +67,7 @@ const T = {
   abastecimentos: [
     { id: 'ab1', caminhao_id: CAM, data_hora: HOJE_10H, km: 15230, litros: 62.5, valor: 412.5, posto: 'Posto Exemplo', observacoes: 'Tanque cheio', motorista_id: U.mot, perfis: { nome_completo: 'Motorista Exemplo' } },
     { id: 'ab2', caminhao_id: CAM, data_hora: HOJE_10H, km: 15250, litros: 20, valor: null, posto: 'Posto Exemplo 2', motorista_id: U.mot, perfis: { nome_completo: 'Motorista Exemplo' } }], auditoria: [{ id: 1, usuario_nome: 'Administrador Exemplo', acao: 'update', tabela: 'solicitacoes', registro_id: 's2', justificativa: null, criado_em: hoje.toISOString(), valor_anterior: { status: 'pendente' }, valor_novo: { status: 'aprovada' } }],
-  atividades_operacionais: [], bloqueios: [{ id: 'b1', data: dia(4), periodo: 'tarde', motivo: 'Uso interno do escritório', ativo: true, criado_em: hoje.toISOString(), autor: { nome_completo: 'Administrador Exemplo' } }],
+  atividades_operacionais: [], bloqueios: [{ id: 'b1', data: outro(4), periodo: 'tarde', motivo: 'Uso interno do escritório', ativo: true, criado_em: hoje.toISOString(), autor: { nome_completo: 'Administrador Exemplo' } }],
   push_inscricoes: [],
 };
 
@@ -110,6 +113,7 @@ export function createClient() {
     },
     from: (t) => new Consulta(t),
     rpc: async (fn, args) => {
+      window.__rpcs = [...(window.__rpcs || []), { fn, args }];
       if (fn === 'importar_obras_sienge') {
         window.__ultimaImportacao = args;
         const n = (a) => args.p_linhas.filter((l) => l.acao === a).length;

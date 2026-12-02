@@ -91,6 +91,7 @@ const ROTULO_HIST = {
   criacao: 'Solicitação criada', aprovacao: 'Aprovada', recusa: 'Recusada', esclarecimento_pedido: 'Esclarecimento solicitado',
   esclarecimento_resposta: 'Resposta do solicitante', cancelamento: 'Cancelada', conclusao: 'Concluída', prioridade: 'Prioridade',
   inicio_atendimento: 'Atendimento iniciado', fim_atendimento: 'Atendimento finalizado', comentario: 'Comentário',
+  reabertura: 'Conclusão desfeita',
 };
 
 async function detalhe(el, id) {
@@ -111,6 +112,7 @@ async function detalhe(el, id) {
     if (admin && s.status === 'aprovada') acoes.push(['concluir', s.execucao === 'finalizada' ? 'Validar e concluir (libera o período)' : 'Concluir e liberar período', 'btn-pri']);
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status) && s.execucao !== 'em_atendimento') acoes.push(['cancelar', 'Cancelar solicitação', 'btn-perigo']);
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status)) acoes.push(['prioridade', 'Definir prioridade', 'btn-sec']);
+    if (admin && s.status === 'concluida') acoes.push(['reabrir', 'Desfazer conclusão', 'btn-sec']);
     if (dono && s.status === 'esclarecimento') acoes.unshift(['responder', 'Responder esclarecimento', 'btn-dest']);
 
     const ultimoPedido = [...hist].reverse().find((h) => h.tipo === 'esclarecimento_pedido');
@@ -181,6 +183,10 @@ async function detalhe(el, id) {
     } else if (acao === 'concluir') {
       const t = await pedirTexto({ titulo: 'Concluir solicitação', rotulo: 'Observação (opcional)', obrigatorio: false, ajuda: 'A conclusão encerra a solicitação e libera o período na agenda.', textoOk: 'Concluir' });
       if (t !== null) exec('concluir_solicitacao', { p_id: id, p_observacao: t || null }, 'Solicitação concluída. Período liberado.');
+    } else if (acao === 'reabrir') {
+      const t = await pedirTexto({ titulo: 'Desfazer conclusão', rotulo: 'Motivo', textoOk: 'Desfazer conclusão', minimo: 5,
+        ajuda: 'A solicitação volta para “Aprovada” e o período volta a ser reservado na agenda. Se o período já estiver ocupado por outra solicitação ou bloqueio, a ação é recusada e nada muda. Depois, se quiser, você pode cancelá-la. O solicitante será notificado.' });
+      if (t) exec('reabrir_solicitacao', { p_id: id, p_motivo: t }, 'Conclusão desfeita. A solicitação voltou para Aprovada.');
     } else if (acao === 'prioridade') {
       const r = await janela({
         titulo: 'Definir prioridade', corpo: `<form><label class="campo"><span>Prioridade</span><select name="p">${opcoes(Object.entries(PRIORIDADES), 'normal')}</select></label></form>`,

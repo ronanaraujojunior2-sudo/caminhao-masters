@@ -145,6 +145,14 @@ with sync_playwright() as pw:
     p.select_option('select[data-f=situacao]', 'bloqueado'); p.wait_for_timeout(300)
     assert p.locator('.slot.s-bloqueado:not(.filtrado)').count() == 1 and p.locator('.slot.s-agendado.filtrado').count() >= 1, 'filtro da agenda falhou'
     print('ok - filtros da agenda')
+    # desfazer conclusão (solicitação concluída por engano)
+    ir(p, '#/solicitacoes/s1'); p.wait_for_selector('[data-acao=reabrir]')
+    assert p.inner_text('[data-acao=reabrir]') == 'Desfazer conclusão', 'botão Desfazer conclusão ausente'
+    p.click('[data-acao=reabrir]'); p.wait_for_selector('.janela textarea'); foto(p, '14b-desfazer-conclusao', False)
+    p.fill('.janela textarea', 'Concluída por engano'); p.click('.janela footer .btn-pri'); p.wait_for_timeout(500)
+    ult = p.evaluate('window.__rpcs.at(-1)')
+    assert ult['fn'] == 'reabrir_solicitacao' and ult['args'] == {'p_id': 's1', 'p_motivo': 'Concluída por engano'}, 'chamada incorreta: %s' % ult
+    print('ok - solicitação concluída: botão “Desfazer conclusão” pede motivo e chama o banco')
     ir(p, '#/solicitacoes/s4'); p.click('[data-acao=recusar]'); p.wait_for_selector('.janela textarea')
     p.click('.janela footer .btn-perigo'); p.wait_for_timeout(300)
     assert p.locator('.janela-erro:not([hidden])').count() == 1, 'recusa sem justificativa deveria ser bloqueada na tela'
