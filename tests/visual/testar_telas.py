@@ -153,6 +153,62 @@ with sync_playwright() as pw:
     ult = p.evaluate('window.__rpcs.at(-1)')
     assert ult['fn'] == 'reabrir_solicitacao' and ult['args'] == {'p_id': 's1', 'p_motivo': 'Concluída por engano'}, 'chamada incorreta: %s' % ult
     print('ok - solicitação concluída: botão “Desfazer conclusão” pede motivo e chama o banco')
+    # ---- 7 dias na agenda (sábado e domingo) ----
+    ir(p, '#/agenda'); p.click('[data-modo=semana]'); p.wait_for_timeout(400)
+    cabs = p.locator('.semana .cab-dia').all_inner_texts()
+    assert len(cabs) == 7 and 'domingo' in cabs[0].lower() and 'segunda' in cabs[1].lower() and 'sábado' in cabs[6].lower(), 'semana deveria ir de domingo a sábado: %s' % cabs
+    assert p.locator('.semana .slot').count() == 14 and 'Entrega no sábado' in p.inner_text('.semana'), 'sábado sem agendamento/slots'
+    foto(p, '11c-agenda-semana-7-dias')
+    p.click('[data-modo=mes]'); p.wait_for_timeout(400)
+    assert [x.lower() for x in p.locator('.mes > .cab-dia').all_inner_texts()] == ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] and p.locator('.dia-mes.fds').count() >= 8, 'mês deveria ir de domingo a sábado'
+    # navegação: Próximo/Anterior continuam em semanas de domingo a sábado
+    p.click('[data-modo=semana]'); p.wait_for_timeout(300); t0 = p.inner_text('#titulo-periodo')
+    p.click('text=Próximo ›'); p.wait_for_timeout(400); cab2 = p.locator('.semana .cab-dia').all_inner_texts()
+    assert 'domingo' in cab2[0].lower() and 'sábado' in cab2[6].lower() and p.inner_text('#titulo-periodo') != t0, 'navegação semanal incorreta'
+    p.click('text=‹ Anterior'); p.wait_for_timeout(400); assert p.inner_text('#titulo-periodo') == t0
+    p.click('[data-modo=semana]'); p.wait_for_timeout(300)
+    print('ok - agenda de DOMINGO a SÁBADO (semana, mês e navegação) com fins de semana visíveis')
+    # ---- desfazer / reabrir / restaurar ----
+    def motivo_e_confirma(fn, texto='Feito por engano'):
+        p.wait_for_selector('.janela textarea'); assert p.inner_text('.janela footer .btn-sec') in ('Cancelar', 'Manter', 'Manter solicitação'), 'botão de cancelar ausente'
+        assert p.locator('.janela .nota-reversao').count() == 1, 'diálogo sem aviso sobre a reversão'
+        p.fill('.janela textarea', texto); p.click('.janela footer .btn-pri, .janela footer .btn-perigo'); p.wait_for_timeout(500)
+        ult = p.evaluate('window.__rpcs.at(-1)'); assert ult['fn'] == fn and ult['args']['p_motivo'] == texto, 'chamada incorreta: %s' % ult
+        return ult
+    ir(p, '#/solicitacoes/s6'); p.wait_for_selector('[data-acao=desf_cancel]'); p.click('[data-acao=desf_cancel]'); foto(p, '14c-desfazer-cancelamento', False)
+    motivo_e_confirma('desfazer_cancelamento_solicitacao')
+    ir(p, '#/solicitacoes/s3'); p.click('[data-acao=desf_aprov]'); motivo_e_confirma('desfazer_aprovacao_solicitacao')
+    ir(p, '#/solicitacoes/s2'); p.click('[data-acao=desf_inicio]'); u = motivo_e_confirma('corrigir_atendimento_solicitacao')
+    assert u['args']['p_acao'] == 'desfazer_inicio'
+    ir(p, '#/solicitacoes/s3'); p.click('[data-acao=cancelar]'); p.wait_for_selector('.janela textarea')
+    assert p.inner_text('.janela footer .btn-sec') == 'Manter solicitação', 'cancelamento deveria oferecer “Manter solicitação”'
+    p.click('.janela footer .btn-sec'); p.wait_for_selector('.janela', state='detached')
+    print('ok - solicitações: desfazer cancelamento, aprovação e início do atendimento (motivo, aviso e chamada ao banco)')
+    ir(p, '#/bloqueios'); p.check('#antigos'); p.wait_for_selector('[data-restaurar=b2]'); p.click('[data-restaurar=b2]'); motivo_e_confirma('restaurar_bloqueio')
+    p.evaluate('window.__escritas = []'); p.click('#novo'); p.wait_for_selector('.janela')
+    import datetime as _dt
+    d0 = _dt.date.today() + _dt.timedelta(days=(5 - _dt.date.today().weekday()) % 7 or 7)   # próximo sábado
+    p.fill('.janela input[name=data]', d0.isoformat()); p.fill('.janela input[name=ate]', (d0 + _dt.timedelta(days=13)).isoformat())
+    for n in (1, 2, 3, 4, 5): p.uncheck('.janela input[name=d%d]' % n)
+    p.fill('.janela textarea[name=motivo]', 'Fins de semana sem operador'); foto(p, '16b-bloqueio-fins-de-semana', False)
+    p.click('.janela footer .btn-pri'); p.wait_for_timeout(800)
+    datas = [w['v']['data'] for w in p.evaluate('window.__escritas') if w['t'] == 'bloqueios']
+    assert len(datas) == 4 and all(_dt.date.fromisoformat(x).weekday() in (5, 6) for x in datas), 'bloqueio de fins de semana incorreto: %s' % datas
+    print('ok - bloqueios: restaurar removido e bloquear vários sábados/domingos de uma vez')
+    ir(p, '#/manutencoes'); p.click('[data-aba=historico]'); p.wait_for_selector('[data-reabrir=a3]')
+    assert p.inner_text('[data-reabrir=a3]') == 'Desfazer cancelamento' and p.inner_text('[data-reabrir=a2]') == 'Reabrir'
+    p.click('[data-reabrir=a3]'); motivo_e_confirma('reabrir_atividade')
+    print('ok - manutenções: reabrir concluída e desfazer cancelamento')
+    ir(p, '#/ocorrencias'); p.click('[data-f=resolvida]'); p.wait_for_timeout(300); p.click('tr[data-i]'); p.wait_for_selector('.janela')
+    p.click('.janela footer .btn-pri'); motivo_e_confirma('reabrir_ocorrencia')
+    print('ok - ocorrências: reabrir resolvida com motivo')
+    ir(p, '#/diario'); p.click('[data-aba=abastecimentos]'); p.wait_for_timeout(400); p.click('tr[data-i="0"]'); p.wait_for_selector('.janela footer')
+    assert 'Corrigir' in p.inner_text('.janela footer') and 'Anular registro' in p.inner_text('.janela footer')
+    p.click('.janela footer .btn-perigo'); u = motivo_e_confirma('anular_registro')
+    assert u['args']['p_tabela'] == 'abastecimentos' and u['args']['p_anular'] is True
+    p.click('[data-aba=expedientes]'); p.wait_for_timeout(400); p.click('tr[data-i="0"]'); p.wait_for_selector('.janela footer')
+    p.click('.janela footer .btn-pri'); motivo_e_confirma('reabrir_expediente')
+    print('ok - Diário de Bordo: anular abastecimento e reabrir expediente (admin)')
     ir(p, '#/solicitacoes/s4'); p.click('[data-acao=recusar]'); p.wait_for_selector('.janela textarea')
     p.click('.janela footer .btn-perigo'); p.wait_for_timeout(300)
     assert p.locator('.janela-erro:not([hidden])').count() == 1, 'recusa sem justificativa deveria ser bloqueada na tela'

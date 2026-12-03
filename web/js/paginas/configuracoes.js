@@ -10,7 +10,7 @@ export async function render(el) {
     el.innerHTML = `<div class="cabecalho"><h1>Configurações</h1></div>
       <form id="f-cfg" class="cartao"><h2>Regras da agenda</h2>
         <div class="linha-campos">
-          <label class="campo"><span>Antecedência mínima para solicitar</span><select name="antecedencia_modo" id="modo">${opcoes([['proximo_dia_util', 'A partir do próximo dia útil'],
+          <label class="campo"><span>Antecedência mínima para solicitar</span><select name="antecedencia_modo" id="modo">${opcoes([['proximo_dia_util', 'A partir do dia seguinte'],
             ['24h', '24 horas'], ['48h', '48 horas'], ['personalizado', 'Prazo personalizado (horas)']], cfg.antecedencia_modo)}</select>
             <small>Atual: solicitar ${esc(descreverAntecedencia(cfg))}. O administrador pode agendar com prazo menor.</small></label>
           <label class="campo" id="c-horas" ${cfg.antecedencia_modo === 'personalizado' ? '' : 'hidden'}><span>Horas de antecedência</span><input name="antecedencia_horas" type="number" min="0" max="720" value="${cfg.antecedencia_horas}"></label>
@@ -53,7 +53,7 @@ export async function render(el) {
         if (t.id === 'nova-cat' || t.dataset.renomear) {
           const c = cats.find((x) => x.id === t.dataset.renomear) || {};
           const r = await janela({ titulo: c.id ? 'Renomear categoria' : 'Nova categoria', corpo: `<form>${camposHTML([{ n: 'nome', t: 'Nome', obr: true, max: 80 }], c)}</form>`,
-            botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }] });
+            botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }] });
           if (!r) return;
           await q(c.id ? sb.from('categorias').update({ nome: r.dados.nome }).eq('id', c.id)
             : sb.from('categorias').insert({ nome: r.dados.nome, ordem: Math.max(0, ...cats.filter((x) => !x.protegida).map((x) => x.ordem)) + 10 }));

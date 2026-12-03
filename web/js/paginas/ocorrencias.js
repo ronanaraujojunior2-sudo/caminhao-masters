@@ -1,6 +1,6 @@
 // OCORRÊNCIAS — acompanhamento e resolução pelo administrador
 import { sb, q, msgErro } from '../api.js';
-import { esc, fmtDataHora, rotulo, opcoes, vazio, carregando, janela, aviso } from '../ui.js';
+import { esc, fmtDataHora, rotulo, opcoes, vazio, carregando, janela, aviso, pedirTexto } from '../ui.js';
 import { paginar, paginacaoHTML } from '../ui.js';
 import { fotosHTML } from './diario.js';
 
@@ -35,14 +35,25 @@ export async function render(el) {
         <div><dt>Motorista</dt><dd>${esc(o.motorista?.nome_completo)}</dd></div><div><dt>Descrição</dt><dd>${esc(o.descricao)}</dd></div>
         ${o.resolvido_em ? `<div><dt>Resolvida</dt><dd>${fmtDataHora(o.resolvido_em)} por ${esc(o.resolvedor?.nome_completo)}</dd></div>` : ''}</dl>
         ${await fotosHTML('ocorrencia', o.id)}
-        <form style="margin-top:1rem"><label class="campo"><span>Situação</span><select name="status">${opcoes([['aberta', 'Aberta'], ['em_tratamento', 'Em tratamento'], ['resolvida', 'Resolvida']], o.status)}</select></label>
-        <label class="campo"><span>Acompanhamento / resolução</span><textarea name="resolucao" rows="3">${esc(o.resolucao || '')}</textarea></label></form>`,
-      botoes: [{ texto: 'Fechar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar acompanhamento', valor: 'ok' }],
+        ${o.status === 'resolvida' ? `<p><b>Resolução:</b> ${esc(o.resolucao || '—')}</p>` : `<form style="margin-top:1rem"><label class="campo"><span>Situação</span><select name="status">${opcoes([['aberta', 'Aberta'], ['em_tratamento', 'Em tratamento'], ['resolvida', 'Resolvida']], o.status)}</select></label>
+        <label class="campo"><span>Acompanhamento / resolução</span><textarea name="resolucao" rows="3">${esc(o.resolucao || '')}</textarea></label>
+        <p class="nota-reversao">Se marcar como resolvida por engano, use “Reabrir ocorrência” (com motivo).</p></form>`}`,
+      botoes: o.status === 'resolvida'
+        ? [{ texto: 'Fechar', valor: null, classe: 'btn-sec' }, { texto: 'Reabrir ocorrência', valor: 'reabrir' }]
+        : [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar acompanhamento', valor: 'ok' }],
       validar: (d) => (d.status === 'resolvida' && !d.resolucao ? 'Descreva a resolução.' : null),
     });
     if (!r) return;
-    try { await q(sb.from('ocorrencias').update({ status: r.dados.status, resolucao: r.dados.resolucao || null }).eq('id', o.id)); aviso('Ocorrência atualizada. O motorista foi notificado.'); carregar(); }
-    catch (ex) { aviso(msgErro(ex), 'erro'); }
+    try {
+      if (r.valor === 'reabrir') {
+        const m = await pedirTexto({ titulo: 'Reabrir ocorrência', rotulo: 'Motivo', minimo: 5, textoOk: 'Reabrir',
+          nota: 'A ocorrência volta para “aberta”. A resolução anterior continua registrada na auditoria e o motorista será avisado.' });
+        if (!m) return;
+        await q(sb.rpc('reabrir_ocorrencia', { p_id: o.id, p_motivo: m }));
+        aviso('Ocorrência reaberta.'); return carregar();
+      }
+      await q(sb.from('ocorrencias').update({ status: r.dados.status, resolucao: r.dados.resolucao || null }).eq('id', o.id)); aviso('Ocorrência atualizada. O motorista foi notificado.'); carregar();
+    } catch (ex) { aviso(msgErro(ex), 'erro'); }
   });
   await carregar();
 }

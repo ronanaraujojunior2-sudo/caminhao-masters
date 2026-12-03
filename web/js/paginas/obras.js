@@ -38,7 +38,7 @@ export async function render(el) {
           { n: 'contato1_nome', t: 'Contato 1 — nome' }, { n: 'contato1_telefone', t: 'Contato 1 — telefone', tipo: 'tel' },
           { n: 'contato2_nome', t: 'Contato 2 — nome' }, { n: 'contato2_telefone', t: 'Contato 2 — telefone', tipo: 'tel' }], o)}</div></fieldset>
         ${camposHTML([{ n: 'ativa', t: 'Obra ativa (pode receber solicitações)', tipo: 'checkbox' }], o)}</form>`,
-      botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+      botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
       validar: (d) => ((d.contato1_telefone && !d.contato1_nome) || (d.contato2_telefone && !d.contato2_nome) ? 'Informe o nome dos contatos adicionais.' : null),
     });
     if (!r) return;

@@ -25,7 +25,7 @@ export async function render(el) {
         { n: 'responsavel_nome', t: 'Responsável geral pelo caminhão', obr: true }, { n: 'responsavel_telefone', t: 'Telefone do responsável', tipo: 'tel' },
         { n: 'km_atual', t: 'KM atual', tipo: 'number', ajuda: 'Atualizado automaticamente pelo Diário de Bordo.' },
         { n: 'ativo', t: 'Caminhão ativo', tipo: 'checkbox' }], c)}</form>`,
-      botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+      botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
       validar: (d) => (Number.isNaN(numero(d.km_atual)) ? 'KM inválido.' : null),
     });
     if (!r) return;

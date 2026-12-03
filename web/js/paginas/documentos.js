@@ -41,7 +41,7 @@ export async function render(el) {
         { n: 'visivel_motorista', t: 'Visível para o motorista (ex.: CRLV)', tipo: 'checkbox' },
         ...(base.id ? [] : [{ n: 'arquivo', t: 'Arquivo (PDF ou imagem, até 20 MB)', tipo: 'file', obr: true, accept: 'application/pdf,image/*' }]),
       ], substituir ? { tipo: substituir.tipo, descricao: substituir.descricao, visivel_motorista: substituir.visivel_motorista } : base)}</form>`,
-      botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+      botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
       validar: (d) => (!base.id && !d.arquivo?.length ? 'Selecione o arquivo.' : d.arquivo?.[0]?.size > 20971520 ? 'Arquivo maior que 20 MB.' : null),
     });
     if (!r) return;

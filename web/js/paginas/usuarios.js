@@ -83,7 +83,7 @@ export async function render(el) {
             { n: 'nome_completo', t: 'Nome completo', obr: true, max: 120 },
             { n: 'usuario', t: 'Nome de usuário (para entrar no sistema)', obr: true, max: 40, ajuda: 'Ex.: joao.silva — minúsculas, números, ponto, hífen ou sublinhado; sem espaços e sem acentos. Não pode ser alterado depois.', attrs: 'autocapitalize="none" spellcheck="false"' },
             { n: 'perfil', t: 'Perfil', tipo: 'select', obr: true, opcoes: PERFIS, vazio: 'Selecione' }])}</form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Cadastrar', valor: 'ok' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Cadastrar', valor: 'ok' }],
           validar: (d) => validarUsuario(d.usuario.toLowerCase()) || (!d.perfil ? 'Selecione o perfil.' : null),
         });
         if (!r) return;
@@ -97,7 +97,7 @@ export async function render(el) {
           titulo: `Editar — ${u.usuario}`,
           corpo: `<form>${camposHTML([{ n: 'nome_completo', t: 'Nome completo', obr: true, max: 120 }, { n: 'perfil', t: 'Perfil', tipo: 'select', obr: true, opcoes: PERFIS }], u)}
             <p class="muted"><small>O nome de usuário não pode ser alterado.</small></p></form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
         });
         if (!r) return;
         await q(sb.from('perfis').update({ nome_completo: r.dados.nome_completo, perfil: r.dados.perfil }).eq('id', u.id));
@@ -112,7 +112,7 @@ export async function render(el) {
             todas as sessões são encerradas e a operação fica registrada na auditoria.</div>
             <label class="check"><input type="checkbox" name="presencial" required> Confirmei a identidade pessoalmente, com documento oficial com foto</label>
             ${camposHTML([{ n: 'justificativa', t: 'Como a identidade foi confirmada e motivo', tipo: 'textarea', obr: true, ajuda: 'Ex.: Apresentou RG nº final 123 presencialmente no escritório; perdeu celular com a chave.' }])}</form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Gerar novo código de acesso', valor: 'ok', classe: 'btn-perigo' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Gerar novo código de acesso', valor: 'ok', classe: 'btn-perigo' }],
           validar: (d) => (!d.presencial ? 'Confirme a verificação presencial de identidade.' : d.justificativa.length < 10 ? 'Descreva a confirmação de identidade (mínimo 10 caracteres).' : null),
         });
         if (!r) return;
@@ -153,7 +153,7 @@ export async function render(el) {
             continua identificado neles como registro histórico. Esta ação não pode ser desfeita.</div>
             ${camposHTML([{ n: 'justificativa', t: 'Motivo (opcional)', max: 300 }])}
             <label class="check"><input type="checkbox" name="confirmo" required> Confirmo a exclusão de <b>${esc(u.nome_completo)}</b> <b class="obr">*</b></label></form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Excluir usuário', valor: 'ok', classe: 'btn-perigo' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Excluir usuário', valor: 'ok', classe: 'btn-perigo' }],
           validar: (d) => (!d.confirmo ? 'Marque a confirmação para excluir.' : null),
         });
         if (!r) return;

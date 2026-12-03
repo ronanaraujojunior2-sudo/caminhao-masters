@@ -85,22 +85,22 @@ export function janela({ titulo, corpo, botoes = [{ texto: 'Fechar', valor: null
   });
 }
 
-export async function confirmar(mensagem, { titulo = 'Confirmar', textoOk = 'Confirmar', perigo = false } = {}) {
+export async function confirmar(mensagem, { titulo = 'Confirmar', textoOk = 'Confirmar', perigo = false, textoVoltar = 'Cancelar', nota = '' } = {}) {
   const r = await janela({
-    titulo, corpo: `<p>${esc(mensagem)}</p>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: textoOk, valor: 'ok', classe: perigo ? 'btn-perigo' : 'btn-pri' }],
+    titulo, corpo: `<p>${esc(mensagem)}</p>${nota ? `<p class="nota-reversao">${esc(nota)}</p>` : ''}`,
+    botoes: [{ texto: textoVoltar, valor: null, classe: 'btn-sec' }, { texto: textoOk, valor: 'ok', classe: perigo ? 'btn-perigo' : 'btn-pri' }],
   });
   return r?.valor === 'ok';
 }
 
 /** Pede um texto (motivo, justificativa...). Retorna string ou null. */
-export async function pedirTexto({ titulo, rotulo: lbl, ajuda = '', obrigatorio = true, textoOk = 'Confirmar', perigo = false, minimo = 3 }) {
+export async function pedirTexto({ titulo, rotulo: lbl, ajuda = '', obrigatorio = true, textoOk = 'Confirmar', perigo = false, minimo = 3, textoVoltar = 'Cancelar', nota = '' }) {
   const r = await janela({
     titulo,
-    corpo: `<form><label class="campo"><span>${esc(lbl)}${obrigatorio ? ' <b class="obr">*</b>' : ''}</span>
+    corpo: `<form>${nota ? `<p class="nota-reversao">${esc(nota)}</p>` : ''}<label class="campo"><span>${esc(lbl)}${obrigatorio ? ' <b class="obr">*</b>' : ''}</span>
       <textarea name="texto" rows="4" ${obrigatorio ? `required minlength="${minimo}"` : ''}></textarea>
       ${ajuda ? `<small>${esc(ajuda)}</small>` : ''}</label></form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: textoOk, valor: 'ok', classe: perigo ? 'btn-perigo' : 'btn-pri' }],
+    botoes: [{ texto: textoVoltar, valor: null, classe: 'btn-sec' }, { texto: textoOk, valor: 'ok', classe: perigo ? 'btn-perigo' : 'btn-pri' }],
     validar: (d) => (obrigatorio && (d.texto || '').trim().length < minimo ? `Preencha com pelo menos ${minimo} caracteres.` : null),
   });
   return r ? r.dados.texto.trim() : null;

@@ -223,6 +223,10 @@ legend{padding:0 6px}
 .badge-aviso{color:var(--amb);background:var(--ambsoft);border-color:var(--amb)}
 .badge-ok{color:var(--blue);background:var(--soft);border-color:var(--blue)}
 
+.nota-reversao{border-left:4px solid var(--redt);background:var(--redsoft);padding:8px 12px;border-radius:8px;font-size:14px;margin:6px 0 12px}
+.badge-anulado{color:var(--redt);border-color:var(--redt);background:var(--redsoft)}
+tr.anulado td{opacity:.6;text-decoration:line-through}tr.anulado td:last-child,tr.anulado td:first-child{text-decoration:none}
+.dias-semana{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 12px}
 .alerta{border-left:4px solid var(--blue);background:var(--soft);padding:10px 14px;border-radius:8px;margin-bottom:14px}
 .alerta-aviso{border-left-color:var(--amb);background:var(--ambsoft)}
 .alerta-erro{border-left-color:var(--red);background:var(--redsoft)}
@@ -325,7 +329,9 @@ body.sem-rolagem .avisos{bottom:auto;top:16px}
 .alternador button+button{border-left:1px solid var(--line)}
 .alternador button.ativa{background:var(--blue);color:var(--onblue)}
 .legenda{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
-.semana{display:grid;grid-template-columns:96px repeat(5,minmax(0,1fr));gap:8px}
+.semana{display:grid;grid-template-columns:86px repeat(7,minmax(0,1fr));gap:6px}
+.semana .cab-dia.fds,.mes .cab-dia.fds{background:var(--soft)}
+.dia-mes.fds{background:color-mix(in srgb,var(--soft) 55%,transparent)}
 .semana .cab-dia{background:var(--surf);border:1px solid var(--line);border-bottom:3px solid var(--blue);text-align:center;padding:8px 4px;border-radius:10px;font-weight:600;text-transform:capitalize}
 .semana .cab-dia.hoje{border-bottom-color:var(--red);background:var(--soft)}
 .semana .cab-dia small{display:block;font-weight:500}
@@ -346,6 +352,17 @@ button.slot:hover{border-color:var(--blue);transform:translateY(-1px)}
 .slot.s-bloqueado{border-left:6px solid var(--gry);background:var(--grysoft)}
 .slot.s-concluido{border-left:6px solid var(--s4)}
 .slot.filtrado{opacity:.3}
+@media (min-width:761px) and (max-width:1180px){
+ .semana{grid-template-columns:64px repeat(7,minmax(0,1fr));gap:4px}
+ .semana .cab-dia{padding:6px 2px;font-size:13px;overflow-wrap:anywhere}
+ .semana .cab-dia small{font-size:11px}
+ .semana .rot-periodo{font-size:13px;padding:2px}
+ .slot{padding:6px 5px;min-width:0;overflow:hidden}
+ .slot .badge{font-size:10.5px;padding:2px 5px;max-width:100%;overflow-wrap:anywhere}
+ .slot .obra{font-size:13.5px;overflow-wrap:anywhere}
+ .slot .linha{font-size:12px}
+ .slot.s-agendado,.slot.s-reservado,.slot.s-em_atendimento,.slot.s-finalizado,.slot.s-manutencao,.slot.s-bloqueado,.slot.s-concluido{border-left-width:4px}
+}
 @media (max-width:760px){
  .semana{grid-template-columns:1fr;gap:6px}
  .semana .rot-periodo,.semana .cab-vazio{display:none}
@@ -353,7 +370,7 @@ button.slot:hover{border-color:var(--blue);transform:translateY(-1px)}
  .slot{min-height:0}
  .slot::before{content:attr(data-periodo);font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 }
-.mes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.mes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .mes .cab-dia{background:var(--surf);border:1px solid var(--line);border-bottom:3px solid var(--blue);text-align:center;padding:6px;border-radius:8px;font-weight:600;text-transform:capitalize;font-size:14px}
 .dia-mes{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:6px;min-height:96px;display:flex;flex-direction:column;gap:4px}
 .dia-mes.fora{opacity:.5;background:var(--surf2)}
@@ -367,7 +384,7 @@ button.slot:hover{border-color:var(--blue);transform:translateY(-1px)}
 .ms.s-manutencao{background:var(--pur);color:var(--pursoft);border-color:var(--pur)}
 .ms.s-bloqueado{background:var(--gry);color:var(--grysoft);border-color:var(--gry)}
 .ms.s-concluido{background:var(--grysoft);color:var(--gry);border-color:var(--gry)}
-@media (max-width:600px){.mes{gap:3px}.dia-mes{min-height:70px;padding:3px}.ms{font-size:10.5px;padding:1px 3px}.mes .cab-dia{font-size:12px;padding:4px 0}}
+@media (max-width:600px){.mes{gap:2px}.dia-mes{min-height:64px;padding:2px}.ms{font-size:9.5px;padding:1px 2px}.mes .cab-dia{font-size:12px;padding:4px 0}}
 .lista-agenda{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
 .lista-agenda .item{display:grid;grid-template-columns:130px 1fr auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer}
 .lista-agenda .item:hover{background:var(--surf2)}

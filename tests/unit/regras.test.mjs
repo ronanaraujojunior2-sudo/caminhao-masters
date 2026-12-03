@@ -6,24 +6,31 @@ import * as R from '../../web/js/lib/regras.js';
 const AGORA = Date.UTC(2026, 10, 19, 12, 0, 0);
 const cfg = (modo, horas = 24) => ({ antecedencia_modo: modo, antecedencia_horas: horas });
 
-test('dias úteis e próximo dia útil', () => {
-  assert.equal(R.ehDiaUtil('2026-11-21'), false); // sábado
-  assert.equal(R.ehDiaUtil('2026-11-23'), true);  // segunda
-  assert.equal(R.proximoDiaUtil('2026-11-20'), '2026-11-23'); // sexta -> segunda
-  assert.equal(R.proximoDiaUtil('2026-11-19'), '2026-11-20');
+test('todos os dias são agendáveis (inclusive sábado e domingo)', () => {
+  assert.equal(R.ehDiaUtil('2026-11-21'), true);  // sábado
+  assert.equal(R.ehDiaUtil('2026-11-22'), true);  // domingo
+  assert.equal(R.ehFimDeSemana('2026-11-21'), true);
+  assert.equal(R.ehFimDeSemana('2026-11-23'), false);
+  assert.equal(R.proximoDiaUtil('2026-11-20'), '2026-11-21'); // sexta -> sábado
 });
 
-test('semana começa na segunda e tem 5 dias úteis', () => {
-  assert.deepEqual(R.diasUteisDaSemana('2026-11-22'), ['2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20']);
-  assert.deepEqual(R.diasUteisDaSemana('2026-11-19'), ['2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20']);
+test('semana tem 7 dias, de DOMINGO a SÁBADO', () => {
+  const sem = ['2026-11-15','2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20','2026-11-21'];
+  assert.deepEqual(R.diasDaSemana('2026-11-15'), sem);   // domingo é o primeiro dia
+  assert.deepEqual(R.diasDaSemana('2026-11-19'), sem);
+  assert.deepEqual(R.diasDaSemana('2026-11-21'), sem);   // sábado é o último dia
+  assert.equal(R.inicioDaSemana('2026-11-22'), '2026-11-22'); // o domingo seguinte já é outra semana
+  assert.equal(R.diaSemana(R.inicioDaSemana('2026-12-03')), 0);
 });
 
-test('semanas do mês cobrem todos os dias úteis', () => {
+test('mês mostra todos os dias, inclusive fins de semana', () => {
   const sem = R.semanasDoMes('2026-11-10');
   const dias = sem.flat().filter((d) => !d.foraDoMes).map((d) => d.data);
-  assert.equal(dias.length, 21); // novembro/2026 tem 21 dias úteis
-  assert.equal(dias[0], '2026-11-02');
+  assert.equal(dias.length, 30);
+  assert.equal(dias[0], '2026-11-01');
   assert.equal(dias.at(-1), '2026-11-30');
+  assert.ok(sem.every((s) => s.length === 7 && R.diaSemana(s[0].data) === 0 && R.diaSemana(s[6].data) === 6));
+  assert.equal(sem[0][0].data, '2026-11-01');   // 01/11/2026 é domingo: primeira coluna
 });
 
 test('início do período no fuso de Manaus', () => {
@@ -32,11 +39,12 @@ test('início do período no fuso de Manaus', () => {
   assert.equal(R.hojeNoFuso(Date.UTC(2026, 10, 20, 2, 0)), '2026-11-19'); // 22h do dia 19 em Manaus
 });
 
-test('regra: próximo dia útil', () => {
+test('regra: a partir do dia seguinte (sábado e domingo permitidos)', () => {
   const c = cfg('proximo_dia_util');
-  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: AGORA }), /próximo dia útil/);
+  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: AGORA }), /dia seguinte/);
   assert.equal(R.validarAgendamento({ data: '2026-11-20', periodo: 'manha', config: c, agoraMs: AGORA }), null);
-  assert.match(R.validarAgendamento({ data: '2026-11-21', periodo: 'manha', config: c, agoraMs: AGORA }), /segunda a sexta/);
+  assert.equal(R.validarAgendamento({ data: '2026-11-21', periodo: 'manha', config: c, agoraMs: AGORA }), null);
+  assert.equal(R.validarAgendamento({ data: '2026-11-22', periodo: 'tarde', config: c, agoraMs: AGORA }), null);
 });
 
 test('regra: 24h, 48h e personalizada', () => {
@@ -47,16 +55,16 @@ test('regra: 24h, 48h e personalizada', () => {
   assert.match(R.validarAgendamento({ data: '2026-11-20', periodo: 'tarde', config: cfg('personalizado', 72), agoraMs: AGORA }), /72 horas/);
 });
 
-test('administrador ignora antecedência mas não passado nem fim de semana', () => {
+test('administrador ignora antecedência mas não o passado', () => {
   const c = cfg('48h');
   assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: AGORA, admin: true }), null);
   assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'manha', config: c, agoraMs: AGORA, admin: true }), /já começou/);
-  assert.match(R.validarAgendamento({ data: '2026-11-22', periodo: 'manha', config: c, agoraMs: AGORA, admin: true }), /segunda a sexta/);
+  assert.equal(R.validarAgendamento({ data: '2026-11-22', periodo: 'manha', config: c, agoraMs: AGORA, admin: true }), null);
 });
 
 test('primeira data permitida', () => {
   assert.equal(R.primeiraDataPermitida({ config: cfg('proximo_dia_util'), agoraMs: AGORA }), '2026-11-20');
-  assert.equal(R.primeiraDataPermitida({ config: cfg('48h'), agoraMs: AGORA }), '2026-11-23');
+  assert.equal(R.primeiraDataPermitida({ config: cfg('48h'), agoraMs: AGORA }), '2026-11-21');
 });
 
 test('grade e filtros da agenda', () => {

@@ -1,6 +1,6 @@
 // DIÁRIO DE BORDO — consulta cronológica (motorista: os próprios; admin: todos) e exportação
-import { sb, estado, q, ehAdmin, urlArquivo, limitesDoPeriodo } from '../api.js';
-import { esc, fmtData, fmtDataHora, fmtNum, fmtMoeda, opcoes, carregando, vazio, janela, baixarArquivo, rotulo } from '../ui.js';
+import { sb, estado, q, ehAdmin, urlArquivo, limitesDoPeriodo, msgErro } from '../api.js';
+import { esc, fmtData, fmtDataHora, fmtNum, fmtMoeda, opcoes, carregando, vazio, janela, baixarArquivo, rotulo, pedirTexto, aviso, camposHTML, numero } from '../ui.js';
 import { paginar, paginacaoHTML } from '../ui.js';
 import { criarXLSX } from '../lib/xlsx.js';
 import { RESULTADOS } from '../lib/checklists.js';
@@ -65,6 +65,7 @@ export async function render(el) {
     el.querySelector('#lista').innerHTML = dados.length ? tabela() : vazio('Nenhum registro no período.');
   }
 
+  const anulado = (x) => (x.anulado_em ? ' <span class="badge badge-anulado">Anulado</span>' : '');
   const colunas = {
     expedientes: [['Início', (x) => fmtDataHora(x.inicio_em)], ['Fim', (x) => x.fim_em ? fmtDataHora(x.fim_em) : '<span class="badge badge-aviso">Aberto</span>'],
       ['Motorista', (x) => esc(x.perfis?.nome_completo)], ['KM inicial', (x) => fmtNum(x.km_inicial)], ['KM final', (x) => fmtNum(x.km_final)],
@@ -74,9 +75,9 @@ export async function render(el) {
       ['Serviço', (x) => esc(x.servico)], ['Distância', (x) => (x.distancia_km !== null ? fmtNum(x.distancia_km) + ' km' : '—')],
       ['Materiais', (x) => `${x.atendimento_materiais?.length || 0}${x.atendimento_materiais?.some((m) => Number(m.divergencia)) ? ' <span class="badge badge-erro">divergência</span>' : ''}`],
       ['Recebimento', (x) => (x.recebimento_confirmado ? 'Confirmado' : '—')]],
-    checklists: [['Data', (x) => fmtDataHora(x.registrado_em)], ['Tipo', (x) => rotulo(x.tipo)], ['Motorista', (x) => esc(x.perfis?.nome_completo)],
+    checklists: [['Data', (x) => fmtDataHora(x.registrado_em) + anulado(x)], ['Tipo', (x) => rotulo(x.tipo)], ['Motorista', (x) => esc(x.perfis?.nome_completo)],
       ['Resultado', (x) => x.tem_critico ? '<span class="badge badge-erro">Irregularidade CRÍTICA</span>' : x.tem_irregularidade ? '<span class="badge badge-aviso">Com irregularidade</span>' : '<span class="badge badge-ok">Conforme</span>']],
-    abastecimentos: [['Data', (x) => fmtDataHora(x.data_hora)], ['Motorista', (x) => esc(x.perfis?.nome_completo)], ['KM', (x) => fmtNum(x.km)], ['Litros', (x) => fmtNum(x.litros, 2)],
+    abastecimentos: [['Data', (x) => fmtDataHora(x.data_hora) + anulado(x)], ['Motorista', (x) => esc(x.perfis?.nome_completo)], ['KM', (x) => fmtNum(x.km)], ['Litros', (x) => fmtNum(x.litros, 2)],
       ['Valor pago', (x) => (x.valor == null ? '<span class="muted">não informado</span>' : fmtMoeda(x.valor))], ['Posto', (x) => esc(x.posto || '—')]],
     ocorrencias: [['Data', (x) => fmtDataHora(x.data_hora)], ['Tipo', (x) => rotulo(x.tipo)], ['Descrição', (x) => esc(x.descricao)],
       ['Situação', (x) => `<span class="badge ${x.status === 'resolvida' ? 'badge-ok' : 'badge-aviso'}">${rotulo(x.status)}</span>`]],
@@ -86,7 +87,7 @@ export async function render(el) {
     const cols = colunas[st.aba];
     const pg = paginar(dados, pagina);
     return `<div class="tabela-rolagem"><table class="tabela responsiva"><thead><tr>${cols.map(([t]) => `<th>${t}</th>`).join('')}</tr></thead>
-      <tbody>${pg.itens.map((x, j) => `<tr class="clicavel" data-i="${pg.desloc + j}" tabindex="0">${cols.map(([t, f]) => `<td data-r="${t}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${paginacaoHTML(pg)}`;
+      <tbody>${pg.itens.map((x, j) => `<tr class="clicavel ${x.anulado_em ? 'anulado' : ''}" data-i="${pg.desloc + j}" tabindex="0">${cols.map(([t, f]) => `<td data-r="${t}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${paginacaoHTML(pg)}`;
   }
 
   async function detalhe(x) {
@@ -123,9 +124,9 @@ export async function render(el) {
           <td class="num ${Number(m.divergencia) ? 'txt-erro' : ''}">${fmtNum(m.divergencia, 3)}</td><td>${esc(m.obs_divergencia || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p>—</p>'}
         <h3>Fotos</h3>${await fotosHTML('atendimento', x.id) || '<p>—</p>'}`;
     } else if (st.aba === 'checklists') {
-      corpo = checklistHTML(x) + (await fotosHTML('checklist', x.id));
+      corpo = infoAnulado(x) + checklistHTML(x) + (await fotosHTML('checklist', x.id));
     } else if (st.aba === 'abastecimentos') {
-      corpo = `<dl class="detalhes"><div><dt>Data</dt><dd>${fmtDataHora(x.data_hora)}</dd></div><div><dt>KM</dt><dd>${fmtNum(x.km)}</dd></div>
+      corpo = infoAnulado(x) + `<dl class="detalhes"><div><dt>Data</dt><dd>${fmtDataHora(x.data_hora)}</dd></div><div><dt>KM</dt><dd>${fmtNum(x.km)}</dd></div>
         <div><dt>Motorista</dt><dd>${esc(x.perfis?.nome_completo || '—')}</dd></div><div><dt>Caminhão</dt><dd>${esc(estado.caminhoes.find((c) => c.id === x.caminhao_id)?.nome || '—')}</dd></div>
         <div><dt>Litros</dt><dd>${fmtNum(x.litros, 3)}</dd></div><div><dt>Valor pago</dt><dd>${x.valor == null ? 'Não informado' : fmtMoeda(x.valor)}</dd></div>
         <div><dt>Posto</dt><dd>${esc(x.posto || '—')}</dd></div><div><dt>Observações</dt><dd>${esc(x.observacoes || '—')}</dd></div></dl><h3>Comprovante</h3>${await fotosHTML('abastecimento', x.id) || '<p>—</p>'}`;
@@ -135,7 +136,58 @@ export async function render(el) {
         <div><dt>Situação</dt><dd>${rotulo(x.status)}</dd></div><div><dt>Resolução</dt><dd>${esc(x.resolucao || '—')}</dd></div></dl>
         ${await fotosHTML('ocorrencia', x.id)}`;
     }
-    janela({ titulo: ABAS[st.aba].t.replace(/s$/, ''), corpo, largura: 'larga' });
+    // correções do administrador (sempre com motivo; nada é apagado)
+    const botoes = [{ texto: 'Fechar', valor: null, classe: 'btn-sec' }];
+    if (admin && st.aba === 'expedientes' && x.fim_em) botoes.push({ texto: 'Reabrir expediente', valor: 'reabrir_exp' });
+    if (admin && st.aba === 'abastecimentos' && !x.anulado_em) botoes.push({ texto: 'Corrigir', valor: 'corrigir' });
+    if (admin && ['abastecimentos', 'checklists'].includes(st.aba)) botoes.push(x.anulado_em ? { texto: 'Desfazer anulação', valor: 'desanular' } : { texto: 'Anular registro', valor: 'anular', classe: 'btn-perigo' });
+    const r = await janela({ titulo: ABAS[st.aba].t.replace(/s$/, ''), corpo, largura: 'larga', botoes });
+    if (!r?.valor) return;
+    try { await corrigir(r.valor, x); } catch (ex) { aviso(msgErro(ex), 'erro'); }
+  }
+
+  function infoAnulado(x) {
+    return x.anulado_em ? `<div class="alerta alerta-erro"><b>Registro anulado</b> em ${fmtDataHora(x.anulado_em)}. Motivo: ${esc(x.motivo_anulacao || '—')}<br>
+      <small>Continua guardado para histórico, mas não deve ser considerado.</small></div>` : '';
+  }
+
+  async function corrigir(acao, x) {
+    if (acao === 'reabrir_exp') {
+      const m = await pedirTexto({ titulo: 'Reabrir expediente', rotulo: 'Motivo', minimo: 5, textoOk: 'Reabrir expediente',
+        nota: 'Use quando o motorista encerrou por engano. Só o último expediente do motorista pode ser reaberto, e apenas se não houver outro aberto. O KM e o horário de encerramento anteriores ficam na auditoria; o motorista precisará encerrar de novo.' });
+      if (!m) return;
+      await q(sb.rpc('reabrir_expediente', { p_id: x.id, p_motivo: m }));
+      aviso('Expediente reaberto. O motorista foi avisado.'); return carregar(true);
+    }
+    if (acao === 'anular' || acao === 'desanular') {
+      const anular = acao === 'anular';
+      const m = await pedirTexto({ titulo: anular ? 'Anular registro' : 'Desfazer anulação', rotulo: 'Motivo', minimo: 5, perigo: anular,
+        textoOk: anular ? 'Anular registro' : 'Desfazer anulação',
+        nota: anular ? 'O registro NÃO é apagado: fica marcado como anulado, com seu nome, data, hora e motivo. A anulação pode ser desfeita.'
+          : 'O registro volta a valer normalmente. Fica registrado na auditoria.' });
+      if (!m) return;
+      await q(sb.rpc('anular_registro', { p_tabela: st.aba, p_id: x.id, p_anular: anular, p_motivo: m }));
+      aviso(anular ? 'Registro anulado (mantido no histórico).' : 'Anulação desfeita.'); return carregar(true);
+    }
+    if (acao === 'corrigir') {
+      const r = await janela({
+        titulo: 'Corrigir abastecimento',
+        corpo: `<form><p class="nota-reversao">Os valores anteriores ficam guardados na auditoria.</p>${camposHTML([
+          { n: 'km', t: 'Quilometragem (KM)', tipo: 'number', obr: true }, { n: 'litros', t: 'Litros', tipo: 'number', obr: true },
+          { n: 'posto', t: 'Posto', obr: true, max: 120 }, { n: 'valor', t: 'Valor pago (R$, opcional)', tipo: 'number' },
+          { n: 'observacoes', t: 'Observações', tipo: 'textarea', linhas: 2, max: 1000 },
+          { n: 'motivo', t: 'Motivo da correção', tipo: 'textarea', obr: true, linhas: 2 },
+        ], { ...x, valor: x.valor ?? '' })}</form>`,
+        botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar correção', valor: 'ok' }],
+        validar: (d) => (!(numero(d.km) >= 0) ? 'Informe o KM.' : !(numero(d.litros) > 0) ? 'Informe os litros.' : (d.posto || '').length < 2 ? 'Informe o posto.'
+          : d.valor !== '' && !(numero(d.valor) >= 0) ? 'Valor inválido.' : (d.motivo || '').trim().length < 5 ? 'Informe o motivo (mínimo 5 caracteres).' : null),
+      });
+      if (!r) return;
+      const d = r.dados;
+      await q(sb.rpc('corrigir_abastecimento', { p_id: x.id, p_km: numero(d.km), p_litros: numero(d.litros), p_posto: d.posto,
+        p_valor: d.valor === '' ? null : numero(d.valor), p_observacoes: d.observacoes || null, p_motivo: d.motivo }));
+      aviso('Abastecimento corrigido.'); return carregar(true);
+    }
   }
 
   function checklistHTML(c) {
@@ -153,7 +205,7 @@ export async function render(el) {
         ['Serviço', (x) => x.servico], ['Distância km', (x) => (x.distancia_km !== null ? Number(x.distancia_km) : '')],
         ['Materiais', (x) => (x.atendimento_materiais || []).map((m) => `${m.material}: ${m.qtd_entregue ?? '?'}/${m.qtd_prevista ?? '?'} ${m.unidade}`).join('; ')],
         ['Recebedor', (x) => x.recebedor_nome], ['Recebimento confirmado', (x) => Boolean(x.recebimento_confirmado)], ['Observações', (x) => x.observacoes]],
-      checklists: [['Data', (x) => fmtDataHora(x.registrado_em)], ['Tipo', (x) => x.tipo], ['Motorista', (x) => x.perfis?.nome_completo],
+      checklists: [['Data', (x) => fmtDataHora(x.registrado_em) + anulado(x)], ['Tipo', (x) => x.tipo], ['Motorista', (x) => x.perfis?.nome_completo],
         ['Irregularidades', (x) => (x.itens || []).filter((i) => i.resultado === 'irregular').map((i) => i.item + (i.obs ? ` (${i.obs})` : '')).join('; ')], ['Crítico', (x) => Boolean(x.tem_critico)]],
       abastecimentos: [['Data', (x) => fmtDataHora(x.data_hora)], ['Motorista', (x) => x.perfis?.nome_completo], ['KM', (x) => Number(x.km)], ['Litros', (x) => Number(x.litros)],
         ['Valor pago (R$)', (x) => (x.valor == null ? '' : Number(x.valor))], ['Posto', (x) => x.posto], ['Observações', (x) => x.observacoes]],

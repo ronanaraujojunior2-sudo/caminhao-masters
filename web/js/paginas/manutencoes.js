@@ -2,7 +2,7 @@
 import { sb, q, estado, caminhaoAtual, msgErro, offsetFuso } from '../api.js';
 import { esc, fmtData, fmtPeriodo, fmtNum, opcoes, vazio, carregando, janela, aviso, pedirTexto, camposHTML, numero, rotulo } from '../ui.js';
 import { paginar, paginacaoHTML } from '../ui.js';
-import { hojeNoFuso, ehDiaUtil } from '../lib/regras.js';
+import { hojeNoFuso } from '../lib/regras.js';
 import { aoMudarAgenda } from '../sync.js';
 
 const TIPOS = [['manutencao_preventiva', 'Manutenção preventiva'], ['manutencao_corretiva', 'Manutenção corretiva'], ['lavagem', 'Lavagem'],
@@ -46,7 +46,9 @@ export async function render(el) {
         <td data-r="Descrição">${esc(a.descricao)}${a.plano_id ? '<br><small>Vinculada a plano preventivo</small>' : ''}${a.status !== 'programada' && a.observacoes ? `<br><small class="pre">${esc(a.observacoes)}</small>` : ''}${a.km_execucao != null ? `<br><small>KM ${fmtNum(a.km_execucao)}</small>` : ''}</td>
         <td data-r="Empresa">${esc(a.empresa || '—')}${a.telefone ? `<br><small>${esc(a.telefone)}</small>` : ''}</td>
         <td data-r="Situação"><span class="badge ${a.status === 'programada' ? 'sit-manutencao' : a.status === 'concluida' ? 'badge-ok' : 'st-cancelada'}">${rotulo(a.status)}</span></td>
-        <td>${a.status === 'programada' ? `<button class="btn btn-sm btn-pri" data-concluir="${a.id}">Concluir</button> <button class="btn btn-sm btn-sec" data-cancelar="${a.id}">Cancelar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>${paginacaoHTML(pg)}`
+        <td>${a.status === 'programada' ? `<button class="btn btn-sm btn-pri" data-concluir="${a.id}">Concluir</button> <button class="btn btn-sm btn-sec" data-cancelar="${a.id}">Cancelar</button>`
+          : a.status === 'concluida' ? `<button class="btn btn-sm btn-sec" data-reabrir="${a.id}" data-st="concluida">Reabrir</button>`
+          : `<button class="btn btn-sm btn-sec" data-reabrir="${a.id}" data-st="cancelada">Desfazer cancelamento</button>`}</td></tr>`).join('')}</tbody></table></div>${paginacaoHTML(pg)}`
       : vazio(aba === 'atividades' ? 'Nenhuma manutenção ou serviço programado.' : 'Sem histórico.');
   }
 
@@ -69,8 +71,7 @@ export async function render(el) {
             { n: 'empresa', t: 'Empresa' }, { n: 'endereco', t: 'Endereço' }, { n: 'telefone', t: 'Telefone', tipo: 'tel' },
             { n: 'observacoes', t: 'Observações', tipo: 'textarea', linhas: 2 },
           ])}</form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Programar', valor: 'ok' }],
-          validar: (d) => (!ehDiaUtil(d.data) ? 'Escolha um dia de segunda a sexta-feira.' : null),
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Programar', valor: 'ok' }],
         });
         if (!r) return;
         const d = r.dados;
@@ -83,12 +84,12 @@ export async function render(el) {
         const a = await q(sb.from('atividades_operacionais').select('*').eq('id', t.dataset.concluir).single());
         const r = await janela({
           titulo: 'Concluir manutenção/serviço',
-          corpo: `<form>${camposHTML([
+          corpo: `<form><p class="nota-reversao">Se concluir por engano, use “Reabrir” na aba Histórico (com motivo).</p>${camposHTML([
             { n: 'km_execucao', t: 'KM na execução', tipo: 'number', padrao: cam.km_atual },
             { n: 'empresa', t: 'Oficina / prestador do serviço', padrao: a.empresa || '', max: 120 },
             { n: 'realizado', t: 'Serviço realizado (o que foi feito)', tipo: 'textarea', ajuda: 'Ex.: troca de óleo e filtros; pneu dianteiro substituído.' },
           ])}</form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Concluir', valor: 'ok' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Concluir', valor: 'ok' }],
           validar: (d) => (Number.isNaN(numero(d.km_execucao)) ? 'KM inválido.' : null),
         });
         if (!r) return;
@@ -98,10 +99,21 @@ export async function render(el) {
         aviso('Concluída.' + (a.plano_id ? ' Plano preventivo atualizado.' : '')); carregar();
       }
       if (t.dataset.cancelar) {
-        const m = await pedirTexto({ titulo: 'Cancelar manutenção', rotulo: 'Motivo', textoOk: 'Cancelar e liberar período', perigo: true });
+        const m = await pedirTexto({ titulo: 'Cancelar manutenção', rotulo: 'Motivo', textoOk: 'Cancelar e liberar período', perigo: true, textoVoltar: 'Manter',
+          nota: 'O período fica livre na agenda. Se for engano, use “Desfazer cancelamento” na aba Histórico — só funciona se o período ainda estiver livre.' });
         if (!m) return;
         await q(sb.from('atividades_operacionais').update({ status: 'cancelada', observacoes: `Cancelada: ${m}` }).eq('id', t.dataset.cancelar));
         aviso('Cancelada. O período foi liberado.'); carregar();
+      }
+      if (t.dataset.reabrir) {
+        const cancelada = t.dataset.st === 'cancelada';
+        const m = await pedirTexto({ titulo: cancelada ? 'Desfazer cancelamento' : 'Reabrir manutenção/serviço', rotulo: 'Motivo', minimo: 5,
+          textoOk: cancelada ? 'Desfazer cancelamento' : 'Reabrir',
+          nota: cancelada ? 'A manutenção volta a ser programada e o período volta a ficar indisponível na agenda. Se o período já estiver ocupado, nada será alterado.'
+            : 'A manutenção volta para “programada” (o período continua indisponível). Se estava vinculada a plano preventivo, confira a última execução do plano.' });
+        if (!m) return;
+        await q(sb.rpc('reabrir_atividade', { p_id: t.dataset.reabrir, p_motivo: m }));
+        aviso(cancelada ? 'Cancelamento desfeito. A manutenção voltou para a programação.' : 'Manutenção reaberta.'); carregar();
       }
       if (t.id === 'novo-plano' || t.dataset.editarPlano) {
         const p = planos.find((x) => x.id === t.dataset.editarPlano) || { ativo: true };
@@ -113,7 +125,7 @@ export async function render(el) {
             { n: 'ultima_data', t: 'Data da última execução', tipo: 'date' }, { n: 'ultimo_km', t: 'KM da última execução', tipo: 'number' },
             { n: 'ativo', t: 'Plano ativo', tipo: 'checkbox' },
           ], p)}</form>`,
-          botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+          botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
           validar: (d) => (!numero(d.intervalo_dias) && !numero(d.intervalo_km) ? 'Informe o intervalo em dias e/ou km.' : null),
         });
         if (!r) return;

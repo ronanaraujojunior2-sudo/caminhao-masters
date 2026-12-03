@@ -19,7 +19,7 @@ export async function render(el, params) {
 
   el.innerHTML = `
     <div class="cabecalho"><h1>Solicitar caminhão</h1><div class="acoes"><a class="btn btn-sec" href="#/agenda">Ver agenda</a></div></div>
-    <div class="alerta alerta-info">Solicitações por <b>período completo</b>: Manhã (07h–12h) ou Tarde (13h–17h), de segunda a sexta-feira,
+    <div class="alerta alerta-info">Solicitações por <b>período completo</b>: Manhã (07h–12h) ou Tarde (13h–17h), todos os dias (inclusive sábados e domingos, se o período não estiver bloqueado),
       ${esc(R.descreverAntecedencia(estado.config))}.${admin ? ' <b>Administrador:</b> você pode agendar com prazo menor (fica registrado na auditoria).' : ''}
       A solicitação reserva o período provisoriamente até a análise do administrador.</div>
     <form id="f" class="cartao" novalidate>

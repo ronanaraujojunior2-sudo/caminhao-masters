@@ -125,8 +125,6 @@ begin
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'x desc', 'just')$q$,
     teste.id('cam'), teste.id('obra'), teste.dia(1), teste.id('cat')), 'CONFLITO DE AGENDA', 'mesmo período bloqueado por solicitação pendente');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'desc', 'just')$q$,
-    teste.id('cam'), teste.id('obra'), teste.sabado(), teste.id('cat')), 'segunda a sexta', 'fim de semana recusado');
-  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'desc', 'just')$q$,
     teste.id('cam'), teste.id('obra'), current_date, teste.id('cat')), '', 'hoje recusado (passado ou antecedência)');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
     teste.id('cam'), teste.id('obra_inativa'), teste.dia(1), teste.id('cat')), 'inativa', 'obra inativa não recebe solicitação');
@@ -136,7 +134,7 @@ begin
     teste.id('cam'), teste.id('obra'), teste.dia(1), teste.id('cat')), 'justificativa', 'justificativa obrigatória');
   perform teste.erro(format($q$select public.aprovar_solicitacao(%L)$q$, s.id), 'permissão', 'solicitante NÃO aprova');
   perform teste.erro(format($q$select public.reabrir_solicitacao(%L, 'motivo qualquer')$q$, teste.id('aprov')), 'permissão', 'solicitante NÃO desfaz conclusão');
-  perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'quero')$q$, s.id), 'permissão', 'solicitante NÃO cancela (só admin)');
+  perform teste.erro(format($q$select public.cancelar_solicitacao(%L, '')$q$, s.id), 'motivo', 'cancelamento pelo solicitante exige motivo');
   perform teste.erro($q$insert into public.solicitacoes (caminhao_id, obra_id, solicitante_id, data, periodo, categoria_id, categoria_nome, descricao, justificativa) select teste.id('cam'), teste.id('obra'), teste.id('sol2'), teste.dia(5), 'manha', teste.id('cat'), 'x', 'abc', 'abc'$q$, 'permission denied', 'inserção direta na tabela bloqueada (identidade não pode ser forjada)');
 end $$;
 reset role;
@@ -524,6 +522,176 @@ begin
     'obra manual continua exigindo responsável');
   perform teste.erro($q$update public.obras set codigo_sienge = '101' where codigo_sienge = '104'$q$, 'obras_codigo_sienge_unico',
     'código do Sienge não se repete');
+end $$;
+reset role;
+
+\echo ''
+\echo '--- 11. Sábados e domingos'
+do $$ declare v uuid; begin   -- terceiro solicitante (sol2 está com primeiro acesso pendente após a redefinição)
+  insert into auth.users (email) values ('sol3@caminhaomasters.local') returning id into v;
+  insert into public.perfis (id, nome_completo, usuario, perfil, primeiro_acesso_pendente, sessoes_invalidadas_em)
+  values (v, 'Solicitante Três', 'sol3', 'solicitante', false, now() - interval '1 hour');
+  insert into teste.ids values ('sol3', v);
+end $$;
+select teste.entrar('sol1'); set role authenticated;
+do $$
+declare s public.solicitacoes; sab date := teste.sabado() + 7;
+begin
+  s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), sab, 'manha', teste.id('cat'), 'Içamento no sábado', 'Obra trabalha no sábado');
+  perform teste.ok(s.status = 'pendente' and extract(isodow from s.data) = 6, 'solicitação para SÁBADO aceita');
+  insert into teste.ids values ('sab', s.id);
+  s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), sab + 1, 'tarde', teste.id('cat'), 'Içamento no domingo', 'Obra trabalha no domingo');
+  perform teste.ok(s.status = 'pendente' and extract(isodow from s.data) = 7, 'solicitação para DOMINGO aceita');
+  insert into teste.ids values ('dom', s.id);
+  perform teste.ok(exists (select 1 from public.ocupacoes where origem_id = s.id), 'solicitação de domingo reserva o período na agenda');
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'desc', 'just')$q$,
+    teste.id('cam'), teste.id('obra'), sab, teste.id('cat')), 'CONFLITO DE AGENDA', 'conflito no sábado continua impedido');
+end $$;
+reset role;
+select teste.entrar('admin'); set role authenticated;
+do $$
+declare v uuid; sab date := teste.sabado() + 7;
+begin
+  insert into public.bloqueios (caminhao_id, data, periodo, motivo) values (teste.id('cam'), sab, 'tarde', 'Sem operador no sábado à tarde') returning id into v;
+  insert into teste.ids values ('bloq_sab', v);
+  perform teste.ok(exists (select 1 from public.ocupacoes where origem_id = v), 'admin BLOQUEIA período de sábado');
+  insert into public.bloqueios (caminhao_id, data, periodo, motivo) values (teste.id('cam'), sab + 1, 'manha', 'Domingo sem operação');
+  perform teste.ok(true, 'admin bloqueia período de domingo');
+  insert into public.atividades_operacionais (caminhao_id, tipo, data, periodo, descricao, empresa)
+  values (teste.id('cam'), 'manutencao_preventiva', sab + 7, 'manha', 'Revisão no sábado', 'Oficina X') returning id into v;
+  insert into teste.ids values ('ativ_sab', v);
+  perform teste.ok(exists (select 1 from public.ocupacoes where origem_id = v), 'manutenção programada em sábado');
+  perform public.aprovar_solicitacao(teste.id('sab'));
+  perform teste.ok((select status from public.solicitacoes where id = teste.id('sab')) = 'aprovada', 'admin aprova solicitação de sábado');
+end $$;
+reset role;
+select teste.entrar('sol3'); set role authenticated;
+do $$ begin
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
+    teste.id('cam'), teste.id('obra'), teste.sabado() + 7, teste.id('cat')), 'bloqueio administrativo', 'sábado bloqueado pelo admin NÃO recebe solicitação');
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
+    teste.id('cam'), teste.id('obra'), public.fn_hoje_local(), teste.id('cat')), '', 'antecedência: hoje continua recusado');
+end $$;
+reset role;
+
+\echo ''
+\echo '--- 12. Cancelar, desfazer, reabrir e corrigir (com histórico e auditoria)'
+-- permissões: solicitante e motorista não fazem reversões administrativas
+select teste.entrar('sol3'); set role authenticated;
+do $$ begin
+  perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'Não é minha')$q$, teste.id('dom')), 'suas próprias', 'solicitante NÃO cancela solicitação de outro');
+  perform teste.erro(format($q$select public.desfazer_cancelamento_solicitacao(%L, 'motivo longo')$q$, teste.id('dom')), 'permissão', 'solicitante NÃO desfaz cancelamento');
+  perform teste.erro(format($q$select public.desfazer_aprovacao_solicitacao(%L, 'motivo longo')$q$, teste.id('sab')), 'permissão', 'solicitante NÃO desfaz aprovação');
+  perform teste.erro(format($q$select public.restaurar_bloqueio(%L, 'motivo longo')$q$, teste.id('bloq')), 'permissão', 'solicitante NÃO restaura bloqueio');
+end $$;
+reset role;
+select teste.entrar('sol1'); set role authenticated;
+do $$ begin
+  perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'Mudou o plano')$q$, teste.id('sab')), 'administrador', 'solicitante NÃO cancela solicitação já aprovada');
+  perform public.cancelar_solicitacao(teste.id('dom'), 'Obra adiou o serviço');
+  perform teste.ok((select status from public.solicitacoes where id = teste.id('dom')) = 'cancelada'
+    and not exists (select 1 from public.ocupacoes where origem_id = teste.id('dom')), 'solicitante cancela a PRÓPRIA pendente e o período é liberado');
+end $$;
+reset role;
+select teste.entrar('mot'); set role authenticated;
+do $$ begin
+  perform teste.erro(format($q$select public.corrigir_atendimento_solicitacao(%L, 'desfazer_inicio', 'motivo longo')$q$, teste.id('sab')), 'permissão', 'motorista NÃO corrige atendimento');
+  perform teste.erro(format($q$select public.reabrir_atividade(%L, 'motivo longo')$q$, teste.id('ativ')), 'permissão', 'motorista NÃO reabre manutenção');
+  perform teste.erro(format($q$select public.reabrir_expediente(id, 'motivo longo') from public.expedientes limit 1$q$), 'permissão', 'motorista NÃO reabre expediente');
+  perform teste.erro(format($q$select public.anular_registro('abastecimentos', id, true, 'motivo longo') from public.abastecimentos limit 1$q$), 'permissão', 'motorista NÃO anula abastecimento');
+  perform teste.erro(format($q$select public.reabrir_ocorrencia(id, 'motivo longo') from public.ocorrencias limit 1$q$), 'permissão', 'motorista NÃO reabre ocorrência');
+end $$;
+reset role;
+select teste.entrar('admin'); set role authenticated;
+do $$
+declare s public.solicitacoes; a public.atividades_operacionais; b public.bloqueios; v uuid; n int;
+begin
+  -- solicitações
+  perform teste.erro(format($q$select public.desfazer_aprovacao_solicitacao(%L, 'abc')$q$, teste.id('sab')), 'motivo', 'reversão exige motivo (mín. 5 caracteres)');
+  s := public.desfazer_aprovacao_solicitacao(teste.id('sab'), 'Aprovada por engano');
+  perform teste.ok(s.status = 'pendente' and exists (select 1 from public.ocupacoes where origem_id = s.id), 'desfazer aprovação: volta para análise e mantém o período reservado');
+  s := public.aprovar_solicitacao(s.id);
+  s := public.cancelar_solicitacao(s.id, 'Cancelada por engano');
+  perform teste.ok(not exists (select 1 from public.ocupacoes where origem_id = s.id), 'admin cancela aprovada e libera o período');
+  s := public.desfazer_cancelamento_solicitacao(s.id, 'Cancelamento indevido');
+  perform teste.ok(s.status = 'aprovada' and exists (select 1 from public.ocupacoes where origem_id = s.id),
+    'desfazer cancelamento: volta para APROVADA (situação anterior) e reserva o período de novo');
+  s := public.desfazer_cancelamento_solicitacao(teste.id('dom'), 'Obra confirmou o serviço');
+  perform teste.ok(s.status = 'pendente', 'desfazer cancelamento de pendente: volta para PENDENTE');
+  -- conflito: período ocupado por outra solicitação enquanto estava cancelada
+  s := public.cancelar_solicitacao(teste.id('dom'), 'Cancelada de novo');
+  reset role; perform teste.entrar('sol3'); set role authenticated;
+  perform public.criar_solicitacao(teste.id('cam'), teste.id('obra'), s.data, s.periodo, teste.id('cat'), 'Outro serviço', 'Outra obra');
+  reset role; perform teste.entrar('admin'); set role authenticated;
+  perform teste.erro(format($q$select public.desfazer_cancelamento_solicitacao(%L, 'Tentativa indevida')$q$, s.id), 'CONFLITO DE AGENDA',
+    'desfazer cancelamento é recusado se outro já ocupou o período (sem liberar o caminhão por engano)');
+  perform teste.ok((select status from public.solicitacoes where id = s.id) = 'cancelada', 'após o conflito continua cancelada');
+  -- recusa
+  select id into v from public.solicitacoes where data = s.data and periodo = s.periodo and status = 'pendente';
+  s := public.recusar_solicitacao(v, 'Sem equipe');
+  s := public.desfazer_recusa_solicitacao(v, 'Recusada por engano');
+  perform teste.ok(s.status = 'pendente' and exists (select 1 from public.ocupacoes where origem_id = v), 'desfazer recusa: volta para análise e reserva o período');
+  -- atendimento (início/fim marcados por engano)
+  reset role; update public.solicitacoes set execucao = 'em_atendimento', execucao_inicio = now() where id = teste.id('sab'); set role authenticated;
+  perform teste.erro(format($q$select public.desfazer_aprovacao_solicitacao(%L, 'motivo longo')$q$, teste.id('sab')), 'atendimento já foi iniciado', 'aprovação com atendimento iniciado não é desfeita');
+  perform teste.erro(format($q$select public.cancelar_solicitacao(%L, 'motivo longo')$q$, teste.id('sab')), 'atendimento já foi iniciado', 'cancelar com atendimento em andamento é impedido');
+  s := public.corrigir_atendimento_solicitacao(teste.id('sab'), 'desfazer_inicio', 'Iniciado por engano');
+  perform teste.ok(s.execucao = 'aguardando' and s.execucao_inicio is null, 'desfazer início do atendimento');
+  reset role; update public.solicitacoes set execucao = 'finalizada', execucao_inicio = now(), execucao_fim = now() where id = teste.id('sab'); set role authenticated;
+  s := public.corrigir_atendimento_solicitacao(teste.id('sab'), 'reabrir', 'Finalizado antes da hora');
+  perform teste.ok(s.execucao = 'em_atendimento' and s.execucao_fim is null, 'reabrir atendimento finalizado');
+  -- histórico preservado
+  select count(*) into n from public.solicitacao_historico where solicitacao_id = teste.id('sab');
+  perform teste.ok(n >= 8, format('histórico da solicitação preservado com todos os eventos (%s registros)', n));
+  perform teste.ok(exists (select 1 from public.auditoria where tabela = 'solicitacoes' and registro_id = teste.id('sab')::text
+    and justificativa like 'Cancelamento desfeito:%' and usuario_id = auth.uid() and valor_anterior ->> 'status' = 'cancelada'),
+    'auditoria guarda quem, quando, motivo e valor anterior da reversão');
+  perform teste.erro(format($q$delete from public.solicitacao_historico where solicitacao_id = %L$q$, teste.id('sab')), '', 'histórico não pode ser apagado');
+
+  -- manutenções / serviços
+  update public.atividades_operacionais set status = 'concluida' where id = teste.id('ativ_sab');
+  a := public.reabrir_atividade(teste.id('ativ_sab'), 'Concluída por engano');
+  perform teste.ok(a.status = 'programada' and exists (select 1 from public.ocupacoes where origem_id = a.id), 'reabrir manutenção concluída');
+  perform teste.erro(format($q$update public.atividades_operacionais set status = 'programada' where id = %L$q$, teste.id('ativ')), 'Desfazer cancelamento',
+    'atividade cancelada não volta por edição direta');
+  a := public.reabrir_atividade(teste.id('ativ'), 'Cancelada por engano');
+  perform teste.ok(a.status = 'programada' and exists (select 1 from public.ocupacoes where origem_id = a.id), 'desfazer cancelamento de manutenção reserva a agenda de novo');
+  update public.atividades_operacionais set status = 'cancelada' where id = a.id;
+  insert into public.bloqueios (caminhao_id, data, periodo, motivo) values (a.caminhao_id, a.data, a.periodo, 'Outro uso');
+  perform teste.erro(format($q$select public.reabrir_atividade(%L, 'Cancelada por engano')$q$, a.id), 'CONFLITO DE AGENDA', 'reabrir manutenção respeita conflitos');
+
+  -- bloqueios
+  perform teste.erro(format($q$update public.bloqueios set ativo = true where id = %L$q$, teste.id('bloq')), 'Restaurar bloqueio', 'bloqueio removido não volta por edição direta');
+  b := public.restaurar_bloqueio(teste.id('bloq'), 'Removido por engano');
+  perform teste.ok(b.ativo and (select count(*) from public.ocupacoes where origem_id = b.id) = 2, 'restaurar bloqueio removido ocupa a agenda de novo');
+  perform teste.erro(format($q$select public.restaurar_bloqueio(%L, 'Removido por engano')$q$, teste.id('bloq')), 'já está ativo', 'não restaura bloqueio ativo');
+
+  -- ocorrências
+  perform teste.erro($q$update public.ocorrencias set status = 'aberta'$q$, 'Reabrir ocorrência', 'ocorrência resolvida não reabre sem motivo');
+  select id into v from public.ocorrencias where status = 'resolvida' limit 1;
+  perform public.reabrir_ocorrencia(v, 'Problema voltou a acontecer');
+  perform teste.ok((select status = 'aberta' and resolvido_em is null from public.ocorrencias where id = v), 'reabrir ocorrência resolvida');
+
+  -- Diário de Bordo: expediente, abastecimento e checklist
+  select id into v from public.expedientes where fim_em is not null order by inicio_em desc limit 1;
+  perform public.reabrir_expediente(v, 'Encerrado por engano');
+  perform teste.ok((select fim_em is null and km_final is null from public.expedientes where id = v), 'reabrir expediente encerrado por engano');
+  perform teste.erro(format($q$select public.reabrir_expediente(%L, 'Encerrado por engano')$q$, v), 'já está aberto', 'não reabre expediente aberto');
+  select id into v from public.abastecimentos where valor = 520;
+  perform public.corrigir_abastecimento(v, 1050, 85, 'Posto A', 530, 'Litros corrigidos', 'Digitado errado');
+  perform teste.ok((select litros = 85 and valor = 530 from public.abastecimentos where id = v), 'corrigir abastecimento');
+  perform teste.ok(exists (select 1 from public.auditoria where tabela = 'abastecimentos' and registro_id = v::text and (valor_anterior ->> 'litros')::numeric = 80),
+    'valor anterior do abastecimento fica na auditoria');
+  perform public.anular_registro('abastecimentos', v, true, 'Lançado em duplicidade');
+  perform teste.ok((select anulado_em is not null and anulado_por = auth.uid() from public.abastecimentos where id = v)
+    and (select count(*) from public.abastecimentos) = 2, 'anular abastecimento: marcado como anulado, NADA é apagado');
+  perform teste.erro(format($q$select public.corrigir_abastecimento(%L, 1, 1, 'x', null, null, 'motivo longo')$q$, v), 'anulado', 'não corrige abastecimento anulado');
+  perform public.anular_registro('abastecimentos', v, false, 'Não era duplicado');
+  perform teste.ok((select anulado_em is null from public.abastecimentos where id = v), 'desfazer anulação do abastecimento');
+  select id into v from public.checklists limit 1;
+  perform public.anular_registro('checklists', v, true, 'Checklist do caminhão errado');
+  perform teste.ok((select anulado_em is not null from public.checklists where id = v), 'anular checklist registrado por engano');
+  perform teste.erro(format($q$select public.anular_registro('perfis', %L, true, 'motivo longo')$q$, v), 'inválido', 'anulação só vale para abastecimentos e checklists');
 end $$;
 reset role;
 

@@ -51,7 +51,7 @@ export async function iniciarExpediente(aoConcluir) {
       <label class="campo"><span>Observações</span><textarea name="observacoes" rows="2"></textarea></label>
       ${campoFotos()}
     </form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Iniciar expediente', valor: 'ok' }],
+    botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Iniciar expediente', valor: 'ok' }],
     aoAbrir: (j) => { j.querySelector('#com-munck').onchange = (e) => { j.querySelector('#bloco-munck').hidden = !e.target.checked; }; },
     validar: (d) => {
       const km = num(d.km_inicial);
@@ -87,7 +87,7 @@ export async function encerrarExpediente(aoConcluir, obras = []) {
   if (!exp) return aviso('Nenhum expediente aberto.', 'erro');
   const r = await janela({
     titulo: 'Encerrar expediente', largura: 'larga',
-    corpo: `<form>
+    corpo: `<form><p class="nota-reversao">Confira os dados: depois de encerrado, só o administrador pode reabrir o expediente.</p>
       <p>Iniciado em <b>${fmtDataHora(exp.inicio_em)}</b> com KM <b>${fmtNum(exp.km_inicial)}</b>.</p>
       <label class="campo"><span>KM final <b class="obr">*</b></span><input name="km_final" inputmode="decimal" required></label>
       ${htmlChecklist('encerramento')}
@@ -101,7 +101,7 @@ export async function encerrarExpediente(aoConcluir, obras = []) {
       <label class="campo"><span>Observações</span><textarea name="observacoes" rows="2"></textarea></label>
       ${campoFotos()}
     </form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Encerrar expediente', valor: 'ok' }],
+    botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Encerrar expediente', valor: 'ok' }],
     aoAbrir: (j) => {
       ativarBuscaObra(j.querySelector('[name=local_obra_id]'), obras);
       const s = j.querySelector('#local');
@@ -181,7 +181,7 @@ export async function registrarAtendimento({ solicitacao = null, obras = [], fin
       <label class="campo"><span>Observações</span><textarea name="observacoes" rows="2"></textarea></label>
       ${campoFotos('fotos', 'Fotos como evidência')}
     </form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: finalizar ? 'Finalizar atendimento' : 'Salvar registro', valor: 'ok' }],
+    botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: finalizar ? 'Finalizar atendimento' : 'Salvar registro', valor: 'ok' }],
     aoAbrir: (j) => {
       ativarBuscaObra(j.querySelector('[name=obra_id]'), obras);
       const cont = j.querySelector('#materiais');
@@ -255,8 +255,9 @@ export async function registrarAbastecimento(aoConcluir) {
       <label class="campo"><span>Valor total pago (R$) <small>(opcional)</small></span><input name="valor" inputmode="decimal" placeholder="Ex.: 520,00"></label></div>
       ${campoFotos('fotos', 'Foto do comprovante (opcional)')}
       <label class="campo"><span>Observações <small>(opcional)</small></span><textarea name="observacoes" rows="2" maxlength="1000"></textarea></label>
-      <p class="muted"><small>Fica registrado com o seu nome, o caminhão e a data. O valor é apenas informativo: os controles financeiros ficam no Sienge.</small></p></form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+      <p class="muted"><small>Fica registrado com o seu nome, o caminhão e a data. O valor é apenas informativo: os controles financeiros ficam no Sienge.
+      Depois de salvo, só o administrador pode corrigir ou anular.</small></p></form>`,
+    botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
     validar: (d) => {
       if (!(num(d.km) >= 0)) return 'Informe a quilometragem.';
       if (!(num(d.litros) > 0)) return 'Informe os litros abastecidos.';
@@ -290,7 +291,7 @@ export async function registrarOcorrencia(aoConcluir) {
       <label class="campo"><span>Descrição <b class="obr">*</b></span><textarea name="descricao" rows="4" required minlength="3"></textarea></label>
       ${campoFotos()}
       <p class="muted"><small>O administrador é notificado imediatamente e acompanha a resolução.</small></p></form>`,
-    botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Registrar ocorrência', valor: 'ok', classe: 'btn-dest' }],
+    botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Registrar ocorrência', valor: 'ok', classe: 'btn-dest' }],
     validar: (d) => (!d.tipo ? 'Selecione o tipo.' : (d.descricao || '').length < 3 ? 'Descreva a ocorrência.' : null),
   });
   if (!r) return;

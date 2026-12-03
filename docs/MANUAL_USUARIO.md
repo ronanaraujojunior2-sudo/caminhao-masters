@@ -15,9 +15,10 @@ Na tela de login, toque em **Esqueceu sua senha?** e informe usuário, chave pes
 Perdeu a senha **e** a chave? Procure o administrador pessoalmente, com documento oficial com foto.
 
 ## Perfil SOLICITANTE
-- **Agenda do caminhão:** veja por **Semana**, **Mês** ou **Lista**. Use os filtros (obra, situação, categoria, período). A agenda se atualiza sozinha.
+- **Agenda do caminhão:** veja por **Semana** (de **domingo a sábado**), **Mês** (colunas de domingo a sábado) ou **Lista**. **Sábados e domingos** podem ser solicitados normalmente, nos mesmos períodos, salvo quando o administrador bloquear. Use os filtros (obra, situação, categoria, período). A agenda se atualiza sozinha.
   - *Disponível* (contorno tracejado) · *Reservado* (aguardando aprovação) · *Agendado* · *Em atendimento* · *Em manutenção* · *Bloqueado*.
 - **Solicitar caminhão:** toque num período *Disponível* ou no botão vermelho **Solicitar caminhão**. Preencha obra, data, período (manhã 07h–12h ou tarde 13h–17h), categoria, descrição, justificativa e, se quiser, local na obra e observações. O período fica **reservado** até a análise.
+- **Cancelar minha solicitação:** enquanto ela estiver *Pendente* ou *Aguardando esclarecimentos*, abra-a e toque em **Cancelar minha solicitação** (motivo obrigatório). Depois de aprovada, peça o cancelamento ao administrador. Só o administrador pode desfazer um cancelamento.
 - **Minhas solicitações:** acompanhe a situação. Se o administrador pedir **esclarecimentos**, abra a solicitação e toque em **Responder esclarecimento**.
 - **Notificações:** o sino mostra avisos de aprovação, recusa (com o motivo), esclarecimentos e cancelamentos.
 
@@ -26,6 +27,7 @@ Perdeu a senha **e** a chave? Procure o administrador pessoalmente, com document
 - **Iniciar expediente:** informe o KM inicial e faça o **checklist de abertura** (conforme / com irregularidade / não se aplica). O **checklist do Munck** é opcional. Irregularidades em itens críticos alertam o administrador.
 - **Iniciar atendimento** ao chegar à obra e **Finalizar atendimento** ao terminar: informe horários, KM, materiais (previsto × entregue — divergências pedem explicação), recebedor, confirmação de recebimento, observações e fotos.
   - Finalizar **não libera** o caminhão para outra reserva: o administrador valida.
+  - Iniciou ou finalizou **por engano**? Peça ao administrador: ele pode desfazer o início ou reabrir o atendimento. Abastecimento ou checklist registrado errado e expediente encerrado por engano também são corrigidos pelo administrador.
 - **Abastecimento:** data e hora, quilometragem, litros, posto, **valor pago (opcional)**, foto do comprovante (opcional) e observações (opcional). Fica registrado com o nome do motorista, o caminhão e a data. O valor é só informação do registro: os controles financeiros ficam no Sienge.
 - **Ocorrência** (avaria, acidente, problema de transporte, dano, impedimento de acesso, outros).
 - **Encerrar expediente:** KM final, checklist de encerramento, condições gerais, onde o caminhão ficou (Estacionamento Masters, obra ou outro local), observações e fotos.
@@ -35,7 +37,14 @@ Perdeu a senha **e** a chave? Procure o administrador pessoalmente, com document
 ## Perfil ADMINISTRADOR
 - **Painel geral:** pendências de aprovação, esclarecimentos, atendimentos finalizados para validar, períodos livres, ocorrências, manutenções programadas, alertas de manutenção e documentos, e a agenda da semana.
 - **Solicitações:** abra uma solicitação para **Aprovar** (com prioridade), **Recusar** (justificativa obrigatória), **Solicitar esclarecimentos**, **Cancelar** (motivo obrigatório; notifica o solicitante e libera o período), **Concluir** (libera o período) e **Definir prioridade**. Exportação para Excel.
-- **Bloqueios:** manhã, tarde ou dia inteiro, sempre com motivo. Não é possível bloquear um período já reservado.
+- **Bloqueios:** manhã, tarde ou dia inteiro, sempre com motivo, em **qualquer dia** (inclusive sábado e domingo). Para bloquear vários dias de uma vez (ex.: todos os fins de semana de um mês), preencha **Repetir até** e marque os dias da semana; os dias com conflito são listados e não são alterados. Não é possível bloquear um período já reservado. **Restaurar bloqueio:** marque “Mostrar bloqueios passados e removidos” e use o botão no bloqueio removido por engano.
+- **Desfazer, reabrir e corrigir (sempre com motivo; nada é apagado):**
+  - Solicitação: **Desfazer conclusão** (volta para Aprovada), **Desfazer cancelamento** (volta à situação anterior ao cancelamento), **Desfazer recusa** e **Desfazer aprovação** (voltam para análise), **Desfazer início do atendimento** e **Reabrir atendimento**.
+  - Manutenção: **Reabrir** (concluída) e **Desfazer cancelamento** — na aba Histórico.
+  - Ocorrência: **Reabrir ocorrência** resolvida.
+  - Diário de Bordo: **Reabrir expediente** (último do motorista, se não houver outro aberto), **Corrigir** abastecimento e **Anular registro** de abastecimento/checklist (fica marcado como *Anulado*, com quem, quando e motivo; a anulação pode ser desfeita).
+  - Quando a reversão voltaria a ocupar a agenda e o período **já está ocupado**, o sistema recusa e **nada muda** — o caminhão nunca fica liberado ou ocupado por engano. Tudo aparece no histórico da solicitação e na Auditoria (valor anterior e novo, quem, data, hora e motivo).
+  - Todo diálogo tem o botão **Cancelar** (ou **Manter**) para desistir antes de confirmar, e avisa o que acontece e como desfazer.
 - **Manutenções:** programar manutenção preventiva/corretiva, lavagem, borracharia, revisão, abastecimento ou outros serviços (o caminhão fica indisponível). Ao **concluir**, informe o KM, a oficina/prestador e o serviço realizado (fica no histórico). **Planos preventivos** por data e/ou KM com alerta de vencimento.
 - **Diário de Bordo:** consulta de expedientes, atendimentos, checklists, abastecimentos (com motorista, posto e valor pago, quando informado) e ocorrências, com fotos e exportação Excel.
 - **Ocorrências:** acompanhar e registrar a resolução (o motorista é notificado).
@@ -46,7 +55,7 @@ Perdeu a senha **e** a chave? Procure o administrador pessoalmente, com document
   - **Arquivar:** bloqueia o acesso e tira o usuário da lista principal (fica em Arquivados).
   - **Reativar:** devolve o acesso a um usuário desativado ou arquivado.
   - **Excluir usuário:** abre uma confirmação com nome, usuário e perfil. Apaga a conta de acesso (senha, chave de recuperação e notificações). Se o usuário tiver solicitações, agendamentos, abastecimentos, atendimentos ou outros registros, **nada disso é apagado**: o nome continua identificado nos registros antigos e o cadastro aparece em Arquivados como **“Excluído — só histórico”**, sem ações. Sem nenhum registro, o cadastro é apagado por completo. O nome de usuário fica livre para um novo cadastro. Você não pode excluir a si mesmo nem o último administrador ativo. Tudo fica na Auditoria.
-- **Obras, Caminhões, Configurações** (antecedência, materiais obrigatórios, alertas, categorias) e **Auditoria** (somente leitura, com valores anterior e novo).
+- **Obras, Caminhões, Configurações** (antecedência — “a partir do dia seguinte” ou em horas —, materiais obrigatórios, alertas, categorias) e **Auditoria** (somente leitura, com valores anterior e novo).
 
 ### Importar Obras do Sienge (administrador)
 1. No Sienge, gere o **Relatório de Obras e Centros de Custo** e exporte em Excel (.xlsx), sem mudar nada no arquivo.

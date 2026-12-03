@@ -118,7 +118,10 @@ export async function render(el) {
     if (b.dataset.acao === 'ocorrencia') return registrarOcorrencia(recarregar);
     if (b.dataset.iniciar) {
       const it = prog.find((x) => x.id === b.dataset.iniciar);
-      if (!expedienteAberto() && !(await confirmar('Você ainda não iniciou o expediente (KM e checklist). Deseja iniciar o atendimento mesmo assim?'))) return;
+      const semExp = !expedienteAberto();
+      if (!(await confirmar(semExp ? 'Você ainda não iniciou o expediente (KM e checklist). Deseja iniciar o atendimento mesmo assim?'
+        : `Iniciar o atendimento nº ${it.numero} (${it.obra_nome || 'obra'}) agora?`,
+        { titulo: 'Iniciar atendimento', textoOk: 'Iniciar atendimento', nota: 'Se iniciar por engano, peça ao administrador para desfazer o início.' }))) return;
       marcarLocal(it.id, 'em_atendimento');
       await registrar({ tipo: 'rpc', funcao: 'iniciar_atendimento', rotulo: `Início do atendimento nº ${it.numero}`,
         args: { p_id: it.id, p_momento: new Date().toISOString(), p_offline: !navigator.onLine } });

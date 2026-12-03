@@ -32,7 +32,7 @@ export async function render(el, params) {
   el.innerHTML = `
     <div class="cabecalho"><h1>Agenda do caminhão</h1>
       <div class="acoes">${podeSolicitar() ? '<a class="btn btn-dest btn-grande" href="#/solicitar">+ Solicitar caminhão</a>' : ''}</div></div>
-    <p class="muted" style="margin-top:-.5rem"><b>${esc(cam.nome)}</b> · ${esc(cam.placa)} · Segunda a sexta · Manhã 07h–12h · Tarde 13h–17h</p>
+    <p class="muted" style="margin-top:-.5rem"><b>${esc(cam.nome)}</b> · ${esc(cam.placa)} · Domingo a sábado · Manhã 07h–12h · Tarde 13h–17h</p>
     <div class="agenda-barra">
       <div class="alternador" role="tablist">
         ${[['semana', 'Semana'], ['mes', 'Mês'], ['lista', 'Lista']].map(([m, t]) => `<button role="tab" data-modo="${m}" class="${st.modo === m ? 'ativa' : ''}">${t}</button>`).join('')}
@@ -58,9 +58,9 @@ export async function render(el, params) {
   const area = el.querySelector('#area');
 
   function intervalo() {
-    if (st.modo === 'semana') { const d = R.diasUteisDaSemana(st.ref); return [d[0], d[4]]; }
+    if (st.modo === 'semana') { const d = R.diasDaSemana(st.ref); return [d[0], d[6]]; }
     const sem = R.semanasDoMes(st.ref);
-    if (st.modo === 'mes') return [sem[0][0].data, sem.at(-1)[4].data];
+    if (st.modo === 'mes') return [sem[0][0].data, sem.at(-1)[6].data];
     const d = R.deISO(st.ref);
     return [R.paraISO(new Date(d.getFullYear(), d.getMonth(), 1)), R.paraISO(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
   }
@@ -106,11 +106,11 @@ export async function render(el, params) {
   }
 
   function desenharSemana() {
-    const dias = R.diasUteisDaSemana(st.ref);
+    const dias = R.diasDaSemana(st.ref);
     const g = R.montarGrade(dias, st.itens);
-    el.querySelector('#titulo-periodo').textContent = `Semana de ${fmtData(dias[0])} a ${fmtData(dias[4])}`;
+    el.querySelector('#titulo-periodo').textContent = `Semana de ${fmtData(dias[0])} a ${fmtData(dias[6])}`;
     let h = '<div class="semana"><div class="cab-vazio"></div>';
-    h += dias.map((d) => `<div class="cab-dia ${d === hoje ? 'hoje' : ''}">${esc(nomeDia(d))}<small>${fmtData(d)}${d === hoje ? ' · hoje' : ''}</small></div>`).join('');
+    h += dias.map((d) => `<div class="cab-dia ${d === hoje ? 'hoje' : ''} ${R.ehFimDeSemana(d) ? 'fds' : ''}">${esc(nomeDia(d))}<small>${fmtData(d)}${d === hoje ? ' · hoje' : ''}</small></div>`).join('');
     for (const p of ['manha', 'tarde']) {
       if (st.filtros.periodo && st.filtros.periodo !== p) continue;
       h += `<div class="rot-periodo">${R.PERIODOS[p].rotulo}<small>${R.PERIODOS[p].horario}</small></div>`;
@@ -122,9 +122,9 @@ export async function render(el, params) {
       const sem = area.querySelector('.semana');
       const cabs = [...sem.querySelectorAll('.cab-dia')];
       const slots = [...sem.querySelectorAll('.slot')];
-      const porPeriodo = slots.length / 5;
+      const porPeriodo = slots.length / 7;
       sem.innerHTML = '';
-      cabs.forEach((c, i) => { sem.appendChild(c); for (let k = 0; k < porPeriodo; k++) sem.appendChild(slots[k * 5 + i]); });
+      cabs.forEach((c, i) => { sem.appendChild(c); for (let k = 0; k < porPeriodo; k++) sem.appendChild(slots[k * 7 + i]); });
     }
   }
 
@@ -133,10 +133,10 @@ export async function render(el, params) {
     el.querySelector('#titulo-periodo').textContent = nomeMes(st.ref);
     const mapa = {};
     for (const it of st.itens) mapa[`${it.data}|${it.periodo}`] = it;
-    let h = '<div class="mes">' + ['seg', 'ter', 'qua', 'qui', 'sex'].map((d) => `<div class="cab-dia">${d}</div>`).join('');
+    let h = '<div class="mes">' + ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map((d, i) => `<div class="cab-dia ${i === 0 || i === 6 ? 'fds' : ''}">${d}</div>`).join('');
     for (const semana of sem) {
       for (const { data, foraDoMes } of semana) {
-        h += `<div class="dia-mes ${foraDoMes ? 'fora' : ''} ${data === hoje ? 'hoje' : ''}"><span class="num">${Number(data.slice(8))}</span>`;
+        h += `<div class="dia-mes ${foraDoMes ? 'fora' : ''} ${data === hoje ? 'hoje' : ''} ${R.ehFimDeSemana(data) ? 'fds' : ''}"><span class="num">${Number(data.slice(8))}</span>`;
         for (const p of ['manha', 'tarde']) {
           if (st.filtros.periodo && st.filtros.periodo !== p) continue;
           const it = mapa[`${data}|${p}`];
@@ -162,7 +162,6 @@ export async function render(el, params) {
     let h = '<div class="lista-agenda">';
     let algum = false;
     for (let d = ini; d <= fim; d = R.somarDias(d, 1)) {
-      if (!R.ehDiaUtil(d)) continue;
       let linhas = '';
       for (const p of ['manha', 'tarde']) {
         if (st.filtros.periodo && st.filtros.periodo !== p) continue;

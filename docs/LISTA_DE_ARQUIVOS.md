@@ -87,6 +87,9 @@
 | `web/js/lib/planilha-leitor.js` | Leitor de .xlsx/.csv sem biblioteca externa |
 | `web/js/lib/obras-sienge.js` | Leitura da relação de obras do Sienge e comparação com o cadastro |
 | `supabase/migrations/20261124000007_ajustes_gestao.sql` | Banco: sem financeiro, abastecimento com valor opcional, arquivar/excluir usuários |
+| `supabase/migrations/20261124000008_revogar_gatilho.sql` | Banco: gatilho de exclusão sem acesso pela API |
+| `supabase/migrations/20261202000009_reabrir_solicitacao.sql` | Banco: desfazer conclusão de solicitação |
+| `supabase/migrations/20261203000010_reversoes_fim_de_semana.sql` | Banco: agenda nos 7 dias e cancelar/desfazer/reabrir/corrigir com histórico e auditoria |
 | `web/js/lib/busca-texto.js` | Busca sem acentos por várias palavras |
 | `web/js/busca-obra.js` | Campo de pesquisa de obras (usado em todos os formulários) |
 | `web/js/abertura.js` | Animação de abertura (caminhão Munck com a logo oficial) |

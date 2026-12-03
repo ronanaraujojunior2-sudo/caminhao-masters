@@ -2,7 +2,7 @@
 // Substitui a biblioteca real via interceptação de rede no navegador de teste.
 const hoje = new Date();
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const seg = new Date(hoje); seg.setDate(hoje.getDate() - ((hoje.getDay() + 6) % 7));
+const seg = new Date(hoje); seg.setDate(hoje.getDate() - hoje.getDay() + 1); // segunda-feira da semana (domingo a sábado) de hoje
 const dia = (n) => { const d = new Date(seg); d.setDate(seg.getDate() + n); return iso(d); };
 const HOJE = iso(hoje);
 const HOJE_10H = `${HOJE}T10:00:00-04:00`; // registros com data e hora no fuso de Manaus
@@ -37,6 +37,7 @@ const agenda = [
   { origem: 'bloqueio', id: 'b1', data: outro(4), periodo: 'tarde', situacao: 'bloqueado', status: 'bloqueado', categoria: 'Bloqueio', descricao: 'Uso interno do escritório', caminhao_id: CAM },
   { origem: 'atividade', id: 'a1', data: outro(2), periodo: 'manha', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', obra_responsavel: 'Oficina Exemplo', caminhao_id: CAM },
   { origem: 'atividade', id: 'a1', data: outro(2), periodo: 'tarde', situacao: 'manutencao', status: 'programada', categoria: 'Manutenção Preventiva', descricao: 'Troca de óleo e filtros', caminhao_id: CAM },
+  { origem: 'solicitacao', id: 's7', numero: 17, data: outro(5), periodo: 'manha', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O2), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Entrega de materiais', descricao: 'Entrega no sábado' },
   { origem: 'solicitacao', id: 's5', numero: 15, data: dia(8), periodo: 'tarde', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Apoio operacional à obra', descricao: 'Apoio na montagem de andaimes' },
 ];
 const solicitacoes = agenda.filter((a) => a.origem === 'solicitacao').map((a) => ({
@@ -46,6 +47,7 @@ const solicitacoes = agenda.filter((a) => a.origem === 'solicitacao').map((a) =>
   obras: obras.find((o) => o.id === a.obra_id), caminhoes: { nome: 'Munck 01', placa: 'ABC1D23' }, solicitante: { nome_completo: a.solicitante_nome },
   'perfis': { nome_completo: a.solicitante_nome },
 }));
+solicitacoes.push({ ...solicitacoes[0], id: 's6', numero: 16, status: 'cancelada', execucao: 'aguardando', data: dia(9), periodo: 'tarde', descricao: 'Cancelada por engano' });
 const T = {
   perfis, obras,
   configuracoes: [{ id: 1, antecedencia_modo: 'proximo_dia_util', antecedencia_horas: 24, materiais_obrigatorios: false, fuso_horario: 'America/Manaus', alerta_documento_dias: 30, alerta_manutencao_dias: 15, alerta_manutencao_km: 1000 }],
@@ -58,7 +60,8 @@ const T = {
     { id: 2, solicitacao_id: 's4', tipo: 'esclarecimento_pedido', texto: 'Qual o peso aproximado do material?', criado_em: hoje.toISOString(), perfis: { nome_completo: 'Administrador Exemplo' } },
     { id: 3, solicitacao_id: 's4', tipo: 'esclarecimento_resposta', texto: 'Cerca de 2 toneladas.', criado_em: hoje.toISOString(), perfis: { nome_completo: 'Solicitante Exemplo' } }],
   ocupacoes: [], notificacoes: [{ id: 1, usuario_id: 'x', titulo: 'Nova solicitação nº 14', mensagem: 'Retirada de materiais — Obra Exemplo B', link: '#/solicitacoes/s4', lida: false, criado_em: hoje.toISOString() }],
-  ocorrencias: [{ id: 'oc1', tipo: 'impedimento_acesso', descricao: 'Portão da obra fechado na chegada', data_hora: hoje.toISOString(), status: 'aberta', motorista: { nome_completo: 'Motorista Exemplo' } }],
+  ocorrencias: [{ id: 'oc1', tipo: 'impedimento_acesso', descricao: 'Portão da obra fechado na chegada', data_hora: hoje.toISOString(), status: 'aberta', motorista: { nome_completo: 'Motorista Exemplo' } },
+    { id: 'oc2', tipo: 'outros', descricao: 'Pneu com pressão baixa', data_hora: hoje.toISOString(), status: 'resolvida', resolucao: 'Calibrado', resolvido_em: hoje.toISOString(), motorista: { nome_completo: 'Motorista Exemplo' }, resolvedor: { nome_completo: 'Administrador Exemplo' } }],
   checklists: [], vw_planos_manutencao: [{ id: 'p1', descricao: 'Troca de óleo', intervalo_km: 10000, ultimo_km: 36000, proximo_km: 46000, situacao: 'proxima', ativo: true }],
   planos_manutencao: [], documentos: [{ id: 'doc1', tipo: 'crlv', descricao: 'CRLV 2026', validade: dia(20), ativo: true, visivel_motorista: true }],
   anexos: [],
@@ -67,7 +70,11 @@ const T = {
   abastecimentos: [
     { id: 'ab1', caminhao_id: CAM, data_hora: HOJE_10H, km: 15230, litros: 62.5, valor: 412.5, posto: 'Posto Exemplo', observacoes: 'Tanque cheio', motorista_id: U.mot, perfis: { nome_completo: 'Motorista Exemplo' } },
     { id: 'ab2', caminhao_id: CAM, data_hora: HOJE_10H, km: 15250, litros: 20, valor: null, posto: 'Posto Exemplo 2', motorista_id: U.mot, perfis: { nome_completo: 'Motorista Exemplo' } }], auditoria: [{ id: 1, usuario_nome: 'Administrador Exemplo', acao: 'update', tabela: 'solicitacoes', registro_id: 's2', justificativa: null, criado_em: hoje.toISOString(), valor_anterior: { status: 'pendente' }, valor_novo: { status: 'aprovada' } }],
-  atividades_operacionais: [], bloqueios: [{ id: 'b1', data: outro(4), periodo: 'tarde', motivo: 'Uso interno do escritório', ativo: true, criado_em: hoje.toISOString(), autor: { nome_completo: 'Administrador Exemplo' } }],
+  atividades_operacionais: [
+    { id: 'a2', caminhao_id: CAM, tipo: 'lavagem', data: dia(-3), periodo: 'manha', descricao: 'Lavagem completa', status: 'concluida' },
+    { id: 'a3', caminhao_id: CAM, tipo: 'revisao', data: dia(10), periodo: 'tarde', descricao: 'Revisão cancelada por engano', status: 'cancelada' }],
+  bloqueios: [{ id: 'b1', data: outro(4), periodo: 'tarde', motivo: 'Uso interno do escritório', ativo: true, criado_em: hoje.toISOString(), autor: { nome_completo: 'Administrador Exemplo' } },
+    { id: 'b2', data: dia(12), periodo: 'dia', motivo: 'Feriado', ativo: false, motivo_remocao: 'Removido por engano', criado_em: hoje.toISOString(), autor: { nome_completo: 'Administrador Exemplo' } }],
   push_inscricoes: [],
 };
 
@@ -84,7 +91,7 @@ class Consulta {
   gte(k, v) { this.filtros.push((r) => r[k] === undefined || String(r[k]) >= v); return this; }
   lte(k, v) { this.filtros.push((r) => r[k] === undefined || String(r[k]) <= v); return this; }
   is(k, v) { this.filtros.push((r) => r[k] === undefined || (v === null ? r[k] == null : r[k] === v)); return this; } ilike() { return this; } order() { return this; } limit() { return this; } range() { return this; }
-  insert() { this.op = 'w'; return this; } update() { this.op = 'w'; return this; } upsert() { this.op = 'w'; return this; } delete() { this.op = 'w'; return this; }
+  insert(v) { this.op = 'w'; window.__escritas = [...(window.__escritas || []), { t: this.t, v }]; return this; } update() { this.op = 'w'; return this; } upsert() { this.op = 'w'; return this; } delete() { this.op = 'w'; return this; }
   maybeSingle() { this.um = true; return this; } single() { this.um = true; return this; }
   then(ok, falha) {
     if (this.t === 'despesas') return Promise.resolve({ data: null, error: { message: 'permission denied for table despesas' } }).then(ok, falha);

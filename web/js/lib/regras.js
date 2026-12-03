@@ -44,34 +44,36 @@ export function somarDias(iso, n) {
   const d = deISO(iso); d.setDate(d.getDate() + n); return paraISO(d);
 }
 export function diaSemana(iso) { return deISO(iso).getDay(); }          // 0 dom ... 6 sáb
-export function ehDiaUtil(iso) { const w = diaSemana(iso); return w >= 1 && w <= 5; }
+export function ehFimDeSemana(iso) { const w = diaSemana(iso); return w === 0 || w === 6; }
+/** Mantido por compatibilidade: o caminhão agora pode ser agendado em todos os dias (inclusive sábado e domingo). */
+export function ehDiaUtil(iso) { return !!iso; }
 
-export function proximoDiaUtil(iso) {
-  let d = somarDias(iso, 1);
-  while (!ehDiaUtil(d)) d = somarDias(d, 1);
-  return d;
+export function proximoDiaUtil(iso) { return somarDias(iso, 1); }
+
+/** Primeiro dia da semana: DOMINGO (a semana vai de domingo a sábado). */
+export function inicioDaSemana(iso) {
+  return somarDias(iso, -diaSemana(iso));          // dom=0 ... sáb=6
 }
+/** Mantido por compatibilidade com nomes antigos: devolve o DOMINGO que inicia a semana. */
+export const segundaDaSemana = inicioDaSemana;
 
-export function segundaDaSemana(iso) {
-  const w = diaSemana(iso);                         // dom=0
-  return somarDias(iso, w === 0 ? -6 : 1 - w);
+/** Os 7 dias da semana, de domingo a sábado. */
+export function diasDaSemana(iso) {
+  const ini = inicioDaSemana(iso);
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => somarDias(ini, i));
 }
+export const diasUteisDaSemana = diasDaSemana;
 
-export function diasUteisDaSemana(iso) {
-  const seg = segundaDaSemana(iso);
-  return [0, 1, 2, 3, 4].map((i) => somarDias(seg, i));
-}
-
-/** Semanas (seg–sex) que cobrem o mês de `iso`. Dias fora do mês vêm com foraDoMes=true. */
+/** Semanas (domingo a sábado) que cobrem o mês de `iso`. Dias fora do mês vêm com foraDoMes=true. */
 export function semanasDoMes(iso) {
   const d = deISO(iso);
   const primeiro = paraISO(new Date(d.getFullYear(), d.getMonth(), 1));
   const ultimo = paraISO(new Date(d.getFullYear(), d.getMonth() + 1, 0));
   const mes = d.getMonth();
   const semanas = [];
-  let seg = segundaDaSemana(primeiro);
+  let seg = inicioDaSemana(primeiro);
   while (seg <= ultimo) {
-    const dias = [0, 1, 2, 3, 4].map((i) => {
+    const dias = [0, 1, 2, 3, 4, 5, 6].map((i) => {
       const dia = somarDias(seg, i);
       return { data: dia, foraDoMes: deISO(dia).getMonth() !== mes };
     });
@@ -101,13 +103,13 @@ export function horasAntecedencia(config) {
     case '24h': return 24;
     case '48h': return 48;
     case 'personalizado': return Number(config.antecedencia_horas) || 0;
-    default: return null; // próximo dia útil
+    default: return null; // a partir do dia seguinte
   }
 }
 
 export function descreverAntecedencia(config) {
   const h = horasAntecedencia(config);
-  return h === null ? 'a partir do próximo dia útil' : `com pelo menos ${h} horas de antecedência`;
+  return h === null ? 'a partir do dia seguinte' : `com pelo menos ${h} horas de antecedência`;
 }
 
 /**
@@ -116,14 +118,13 @@ export function descreverAntecedencia(config) {
  */
 export function validarAgendamento({ data, periodo, config, agoraMs = Date.now(), admin = false, offsetMinutos = -240 }) {
   if (!data || !PERIODOS[periodo]) return 'Informe a data e o período (manhã ou tarde).';
-  if (!ehDiaUtil(data)) return 'O caminhão só pode ser agendado de segunda a sexta-feira.';
   const inicio = inicioPeriodoMs(data, periodo, offsetMinutos);
   if (inicio <= agoraMs) return 'Este período já começou ou já passou. Escolha uma data futura.';
   if (admin) return null;
   const h = horasAntecedencia(config);
   if (h === null) {
-    if (data < proximoDiaUtil(hojeNoFuso(agoraMs, offsetMinutos))) {
-      return 'Antecedência mínima: a solicitação deve ser para o próximo dia útil ou depois.';
+    if (data < somarDias(hojeNoFuso(agoraMs, offsetMinutos), 1)) {
+      return 'Antecedência mínima: a solicitação deve ser para o dia seguinte ou depois.';
     }
   } else if (inicio - agoraMs < h * 3600000) {
     return `Antecedência mínima de ${h} horas não respeitada para este período.`;

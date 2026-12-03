@@ -91,7 +91,7 @@ const ROTULO_HIST = {
   criacao: 'Solicitação criada', aprovacao: 'Aprovada', recusa: 'Recusada', esclarecimento_pedido: 'Esclarecimento solicitado',
   esclarecimento_resposta: 'Resposta do solicitante', cancelamento: 'Cancelada', conclusao: 'Concluída', prioridade: 'Prioridade',
   inicio_atendimento: 'Atendimento iniciado', fim_atendimento: 'Atendimento finalizado', comentario: 'Comentário',
-  reabertura: 'Conclusão desfeita',
+  reabertura: 'Ação desfeita / reaberta', correcao: 'Correção do atendimento',
 };
 
 async function detalhe(el, id) {
@@ -113,6 +113,12 @@ async function detalhe(el, id) {
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status) && s.execucao !== 'em_atendimento') acoes.push(['cancelar', 'Cancelar solicitação', 'btn-perigo']);
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status)) acoes.push(['prioridade', 'Definir prioridade', 'btn-sec']);
     if (admin && s.status === 'concluida') acoes.push(['reabrir', 'Desfazer conclusão', 'btn-sec']);
+    if (admin && s.status === 'aprovada' && s.execucao === 'aguardando') acoes.push(['desf_aprov', 'Desfazer aprovação', 'btn-sec']);
+    if (admin && s.status === 'aprovada' && s.execucao === 'em_atendimento') acoes.push(['desf_inicio', 'Desfazer início do atendimento', 'btn-sec']);
+    if (admin && s.status === 'aprovada' && s.execucao === 'finalizada') acoes.push(['reabrir_atd', 'Reabrir atendimento', 'btn-sec']);
+    if (admin && s.status === 'cancelada') acoes.push(['desf_cancel', 'Desfazer cancelamento', 'btn-sec']);
+    if (admin && s.status === 'recusada') acoes.push(['desf_recusa', 'Desfazer recusa', 'btn-sec']);
+    if (!admin && dono && ['pendente', 'esclarecimento'].includes(s.status)) acoes.push(['cancelar', 'Cancelar minha solicitação', 'btn-perigo']);
     if (dono && s.status === 'esclarecimento') acoes.unshift(['responder', 'Responder esclarecimento', 'btn-dest']);
 
     const ultimoPedido = [...hist].reverse().find((h) => h.tipo === 'esclarecimento_pedido');
@@ -165,11 +171,12 @@ async function detalhe(el, id) {
         titulo: 'Aprovar solicitação',
         corpo: `<form><label class="campo"><span>Prioridade</span><select name="prioridade">${opcoes(Object.entries(PRIORIDADES), 'normal')}</select></label>
           <label class="campo"><span>Comentário (opcional)</span><textarea name="comentario" rows="2"></textarea></label></form>`,
-        botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Aprovar', valor: 'ok' }],
+        botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Aprovar', valor: 'ok' }],
       });
       if (r) exec('aprovar_solicitacao', { p_id: id, p_prioridade: r.dados.prioridade, p_comentario: r.dados.comentario || null }, 'Solicitação aprovada. Solicitante e motorista notificados.');
     } else if (acao === 'recusar') {
-      const t = await pedirTexto({ titulo: 'Recusar solicitação', rotulo: 'Justificativa da recusa', ajuda: 'O solicitante verá esta justificativa. O período será liberado.', textoOk: 'Recusar', perigo: true });
+      const t = await pedirTexto({ titulo: 'Recusar solicitação', rotulo: 'Justificativa da recusa', ajuda: 'O solicitante verá esta justificativa. O período será liberado.', textoOk: 'Recusar', perigo: true,
+        nota: 'Se recusar por engano, use “Desfazer recusa” (volta para análise se o período ainda estiver livre).' });
       if (t) exec('recusar_solicitacao', { p_id: id, p_motivo: t }, 'Solicitação recusada e período liberado.');
     } else if (acao === 'esclarecer') {
       const t = await pedirTexto({ titulo: 'Solicitar esclarecimentos', rotulo: 'O que precisa ser esclarecido?', ajuda: 'O período continua reservado até a resposta.', textoOk: 'Enviar pedido' });
@@ -178,19 +185,38 @@ async function detalhe(el, id) {
       const t = await pedirTexto({ titulo: 'Responder esclarecimento', rotulo: 'Sua resposta', ajuda: 'Após enviar, a solicitação volta para análise do administrador.', textoOk: 'Enviar resposta' });
       if (t) exec('responder_esclarecimento', { p_id: id, p_texto: t }, 'Resposta enviada. A solicitação voltou para análise.');
     } else if (acao === 'cancelar') {
-      const t = await pedirTexto({ titulo: 'Cancelar solicitação', rotulo: 'Motivo do cancelamento', ajuda: 'O solicitante será notificado e o período será liberado. O histórico é preservado.', textoOk: 'Cancelar solicitação', perigo: true });
+      const t = await pedirTexto({ titulo: 'Cancelar solicitação', rotulo: 'Motivo do cancelamento', textoOk: 'Cancelar solicitação', perigo: true, textoVoltar: 'Manter solicitação',
+        ajuda: admin ? 'O solicitante será notificado e o período será liberado. O histórico é preservado.' : 'O administrador será notificado e o período será liberado.',
+        nota: admin ? 'Se cancelar por engano, use “Desfazer cancelamento”: a solicitação volta à situação anterior, se o período ainda estiver livre.'
+          : 'Depois de cancelada, só o administrador pode desfazer o cancelamento.' });
       if (t) exec('cancelar_solicitacao', { p_id: id, p_motivo: t }, 'Solicitação cancelada e período liberado.');
     } else if (acao === 'concluir') {
-      const t = await pedirTexto({ titulo: 'Concluir solicitação', rotulo: 'Observação (opcional)', obrigatorio: false, ajuda: 'A conclusão encerra a solicitação e libera o período na agenda.', textoOk: 'Concluir' });
+      const t = await pedirTexto({ titulo: 'Concluir solicitação', rotulo: 'Observação (opcional)', obrigatorio: false, ajuda: 'A conclusão encerra a solicitação e libera o período na agenda.', textoOk: 'Concluir',
+        nota: 'Se concluir por engano, use “Desfazer conclusão” (volta para Aprovada se o período ainda estiver livre).' });
       if (t !== null) exec('concluir_solicitacao', { p_id: id, p_observacao: t || null }, 'Solicitação concluída. Período liberado.');
     } else if (acao === 'reabrir') {
       const t = await pedirTexto({ titulo: 'Desfazer conclusão', rotulo: 'Motivo', textoOk: 'Desfazer conclusão', minimo: 5,
         ajuda: 'A solicitação volta para “Aprovada” e o período volta a ser reservado na agenda. Se o período já estiver ocupado por outra solicitação ou bloqueio, a ação é recusada e nada muda. Depois, se quiser, você pode cancelá-la. O solicitante será notificado.' });
       if (t) exec('reabrir_solicitacao', { p_id: id, p_motivo: t }, 'Conclusão desfeita. A solicitação voltou para Aprovada.');
+    } else if (['desf_aprov', 'desf_inicio', 'reabrir_atd', 'desf_cancel', 'desf_recusa'].includes(acao)) {
+      const cfg = {
+        desf_aprov: ['Desfazer aprovação', 'A solicitação volta para análise (pendente). O período continua reservado. O motorista será avisado.',
+          'desfazer_aprovacao_solicitacao', {}, 'Aprovação desfeita. A solicitação voltou para análise.'],
+        desf_inicio: ['Desfazer início do atendimento', 'O atendimento volta para “aguardando” (use quando o motorista iniciou por engano). A solicitação continua aprovada.',
+          'corrigir_atendimento_solicitacao', { p_acao: 'desfazer_inicio' }, 'Início do atendimento desfeito.'],
+        reabrir_atd: ['Reabrir atendimento', 'O atendimento volta para “em atendimento” (use quando o motorista finalizou antes da hora).',
+          'corrigir_atendimento_solicitacao', { p_acao: 'reabrir' }, 'Atendimento reaberto.'],
+        desf_cancel: ['Desfazer cancelamento', 'A solicitação volta à situação que tinha antes do cancelamento e o período volta a ser reservado. Se o período já estiver ocupado, ou (para voltar à análise) já tiver começado, nada muda.',
+          'desfazer_cancelamento_solicitacao', {}, 'Cancelamento desfeito. A solicitação voltou à situação anterior.'],
+        desf_recusa: ['Desfazer recusa', 'A solicitação volta para análise (pendente) e o período volta a ser reservado. Se o período já estiver ocupado ou já tiver começado, nada muda.',
+          'desfazer_recusa_solicitacao', {}, 'Recusa desfeita. A solicitação voltou para análise.'],
+      }[acao];
+      const t = await pedirTexto({ titulo: cfg[0], rotulo: 'Motivo', minimo: 5, textoOk: cfg[0], nota: cfg[1] + ' Tudo fica registrado no histórico e na auditoria.' });
+      if (t) exec(cfg[2], { p_id: id, ...cfg[3], p_motivo: t }, cfg[4]);
     } else if (acao === 'prioridade') {
       const r = await janela({
         titulo: 'Definir prioridade', corpo: `<form><label class="campo"><span>Prioridade</span><select name="p">${opcoes(Object.entries(PRIORIDADES), 'normal')}</select></label></form>`,
-        botoes: [{ texto: 'Voltar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
+        botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar', valor: 'ok' }],
       });
       if (r) exec('definir_prioridade', { p_id: id, p_prioridade: r.dados.p }, 'Prioridade atualizada.');
     }

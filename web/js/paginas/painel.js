@@ -32,11 +32,11 @@ export async function render(el) {
   async function desenhar(manual) {
     const off = offsetFuso();
     const hoje = R.hojeNoFuso(Date.now(), off);
-    const dias = R.diasUteisDaSemana(R.ehDiaUtil(hoje) ? hoje : R.proximoDiaUtil(hoje));
+    const dias = R.diasDaSemana(hoje);
     let dados;
     try {
       dados = await Promise.all([
-        cam ? q(sb.from('vw_agenda').select('*').eq('caminhao_id', cam.id).gte('data', dias[0]).lte('data', dias[4])) : [],
+        cam ? q(sb.from('vw_agenda').select('*').eq('caminhao_id', cam.id).gte('data', dias[0]).lte('data', dias[6])) : [],
         q(sb.from('solicitacoes').select('id, numero, data, periodo, prioridade, categoria_nome, obras(nome), perfis!solicitacoes_solicitante_id_fkey(nome_completo)').eq('status', 'pendente').order('data').limit(20)),
         q(sb.from('solicitacoes').select('id', { count: 'exact', head: true }).eq('status', 'esclarecimento')),
         q(sb.from('solicitacoes').select('id, numero, data, periodo, obras(nome)').eq('status', 'aprovada').eq('execucao', 'finalizada').order('data')),
