@@ -187,3 +187,25 @@ export function validarUsuario(u) {
     ? null
     : 'Use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado (sem espaços e sem acentos).';
 }
+
+/**
+ * Campos da solicitação (mesmas regras de public.fn_validar_campos_solicitacao no banco).
+ * Recebe os valores do formulário e devolve { campo: mensagem } — vazio quando está tudo certo.
+ * Espaços em branco não contam como preenchimento.
+ */
+export const LIMITES_SOLICITACAO = { descricao: 1000, justificativa: 1000, local_especifico: 200, observacoes: 500 };
+export function validarCamposSolicitacao(d = {}) {
+  const t = (v) => String(v ?? '').trim();
+  const e = {};
+  if (!t(d.obra_id)) e.obra_id = 'Selecione a obra.';
+  if (!t(d.data)) e.data = 'Informe a data da atividade.';
+  if (!PERIODOS[t(d.periodo)]) e.periodo = 'Escolha o período: manhã ou tarde.';
+  if (!t(d.categoria_id)) e.categoria_id = 'Selecione a categoria do serviço.';
+  if (t(d.descricao).length < 3) e.descricao = 'Descreva a atividade (mínimo 3 caracteres).';
+  else if (t(d.descricao).length > LIMITES_SOLICITACAO.descricao) e.descricao = 'A descrição pode ter no máximo 1000 caracteres.';
+  if (t(d.justificativa).length < 3) e.justificativa = 'Informe a justificativa da solicitação (mínimo 3 caracteres).';
+  else if (t(d.justificativa).length > LIMITES_SOLICITACAO.justificativa) e.justificativa = 'A justificativa pode ter no máximo 1000 caracteres.';
+  if (t(d.local_especifico).length > LIMITES_SOLICITACAO.local_especifico) e.local_especifico = 'O local específico pode ter no máximo 200 caracteres.';
+  if (t(d.observacoes).length > LIMITES_SOLICITACAO.observacoes) e.observacoes = 'As observações podem ter no máximo 500 caracteres.';
+  return e;
+}

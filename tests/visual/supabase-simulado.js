@@ -40,8 +40,10 @@ const agenda = [
   { origem: 'solicitacao', id: 's7', numero: 17, data: outro(5), periodo: 'manha', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O2), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Entrega de materiais', descricao: 'Entrega no sábado' },
   { origem: 'solicitacao', id: 's5', numero: 15, data: dia(8), periodo: 'tarde', situacao: 'agendado', status: 'aprovada', execucao: 'aguardando', prioridade: 'normal', ...base(O1), solicitante_id: U.sol, solicitante_nome: 'Solicitante Exemplo', categoria: 'Apoio operacional à obra', descricao: 'Apoio na montagem de andaimes' },
 ];
+const NOMES_CAT = ['Transporte de materiais', 'Transporte de ferramentas/equipamentos', 'Retirada de materiais', 'Entrega de materiais', 'Apoio operacional à obra', 'Movimentação de materiais dentro da obra', 'Outros'];
 const solicitacoes = agenda.filter((a) => a.origem === 'solicitacao').map((a) => ({
   id: a.id, numero: a.numero, caminhao_id: CAM, obra_id: a.obra_id, solicitante_id: a.solicitante_id, data: a.data, periodo: a.periodo, categoria_nome: a.categoria,
+  categoria_id: 'cat' + Math.max(0, NOMES_CAT.indexOf(a.categoria)),
   descricao: a.descricao, justificativa: 'Necessário para o cronograma da obra', local_especifico: a.local_especifico, observacoes: a.observacoes, status: a.status,
   prioridade: a.prioridade, execucao: a.execucao, execucao_inicio: a.execucao_inicio, criado_em: hoje.toISOString(),
   obras: obras.find((o) => o.id === a.obra_id), caminhoes: { nome: 'Munck 01', placa: 'ABC1D23' }, solicitante: { nome_completo: a.solicitante_nome },
@@ -90,6 +92,7 @@ class Consulta {
   in(k, vs) { this.filtros.push((r) => r[k] === undefined || vs.includes(r[k])); return this; }
   gte(k, v) { this.filtros.push((r) => r[k] === undefined || String(r[k]) >= v); return this; }
   lte(k, v) { this.filtros.push((r) => r[k] === undefined || String(r[k]) <= v); return this; }
+  or() { return this; }
   is(k, v) { this.filtros.push((r) => r[k] === undefined || (v === null ? r[k] == null : r[k] === v)); return this; } ilike() { return this; } order() { return this; } limit() { return this; } range() { return this; }
   insert(v) { this.op = 'w'; window.__escritas = [...(window.__escritas || []), { t: this.t, v }]; return this; } update() { this.op = 'w'; return this; } upsert() { this.op = 'w'; return this; } delete() { this.op = 'w'; return this; }
   maybeSingle() { this.um = true; return this; } single() { this.um = true; return this; }

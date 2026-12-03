@@ -209,6 +209,28 @@ with sync_playwright() as pw:
     p.click('[data-aba=expedientes]'); p.wait_for_timeout(400); p.click('tr[data-i="0"]'); p.wait_for_selector('.janela footer')
     p.click('.janela footer .btn-pri'); motivo_e_confirma('reabrir_expediente')
     print('ok - Diário de Bordo: anular abastecimento e reabrir expediente (admin)')
+    # ---- editar solicitação (administrador) ----
+    ir(p, '#/solicitacoes/s4'); p.wait_for_selector('[data-acao=editar]')
+    p.click('[data-acao=editar]'); p.wait_for_selector('.janela textarea[name=descricao]')
+    assert 'não pode ser alterado' in p.inner_text('.janela'), 'solicitante deveria aparecer como não editável'
+    p.click('.janela footer .btn-pri'); p.wait_for_timeout(300)
+    assert 'motivo da edição' in p.inner_text('.janela-erro') and p.locator('.janela .campo-erro textarea[name=motivo]').count() == 1, 'edição sem motivo deveria ser bloqueada'
+    p.fill('.janela textarea[name=motivo]', 'Sem mudança'); p.click('.janela footer .btn-pri'); p.wait_for_timeout(300)
+    assert 'Nenhuma informação' in p.inner_text('.janela-erro'), 'edição sem mudança deveria ser bloqueada'
+    p.fill('.janela textarea[name=descricao]', '   '); p.fill('.janela textarea[name=motivo]', 'Informação esquecida')
+    p.click('.janela footer .btn-pri'); p.wait_for_timeout(300)
+    assert p.locator('.janela .campo-erro textarea[name=descricao]').count() == 1, 'descrição só com espaços deveria ser apontada'
+    p.fill('.janela textarea[name=descricao]', 'Retirada de entulho metálico e sucata'); p.fill('.janela input[name=local_especifico]', 'Portão 2')
+    foto(p, '14d-editar-solicitacao', False)
+    p.click('.janela footer .btn-pri'); p.wait_for_selector('.lista-mudancas')
+    conf = p.inner_text('.janela')
+    assert 'Descrição' in conf and 'Retirada de entulho metálico e sucata' in conf and 'Local na obra' in conf and 'Portão 2' in conf and 'Obra' not in conf.split('Confira')[1].split('Motivo')[0].replace('Obra Exemplo', ''), 'confirmação deveria listar só o que mudou: ' + conf
+    foto(p, '14e-confirmar-edicao', False)
+    p.click('.janela footer .btn-pri'); p.wait_for_timeout(600)
+    ult = p.evaluate('window.__rpcs.at(-1)')
+    assert ult['fn'] == 'editar_solicitacao' and ult['args']['p_id'] == 's4' and ult['args']['p_descricao'] == 'Retirada de entulho metálico e sucata' \
+        and ult['args']['p_local_especifico'] == 'Portão 2' and ult['args']['p_motivo'] == 'Informação esquecida' and 'p_solicitante_id' not in ult['args'], 'chamada de edição incorreta: %s' % ult
+    print('ok - Editar solicitação (admin): valida campos, exige motivo, confirma mostrando só o que mudou e chama o banco')
     ir(p, '#/solicitacoes/s4'); p.click('[data-acao=recusar]'); p.wait_for_selector('.janela textarea')
     p.click('.janela footer .btn-perigo'); p.wait_for_timeout(300)
     assert p.locator('.janela-erro:not([hidden])').count() == 1, 'recusa sem justificativa deveria ser bloqueada na tela'
@@ -337,9 +359,18 @@ with sync_playwright() as pw:
     assert 'Bloqueios' not in menu and 'Painel geral' not in menu, 'solicitante vê menus administrativos'
     print('ok - solicitante vê apenas agenda, solicitar, minhas solicitações e notificações')
     ir(p, '#/solicitar'); foto(p, '41-solicitante-formulario')
+    assert p.locator('#f input[disabled]').first.input_value() == 'Solicitante Exemplo', 'solicitante deveria vir do login e não ser editável'
+    obrig = [x.strip() for x in p.locator('#f .campo > span:has(b.obr)').all_inner_texts()]
+    for rot in ['Obra', 'Solicitante', 'Data', 'Período', 'Categoria do serviço', 'Descrição da atividade', 'Justificativa']:
+        assert any(o.startswith(rot) for o in obrig), 'campo obrigatório sem asterisco: ' + rot
+    p.fill('#f textarea[name=descricao]', '    '); p.fill('#f textarea[name=justificativa]', '   ')
     p.click('button[type=submit]'); p.wait_for_timeout(300)
-    assert 'Preencha' in p.inner_text('#erro'), 'formulário vazio deveria ser recusado'
-    print('ok - formulário de solicitação valida campos obrigatórios')
+    msgs = p.locator('#f .msg-erro').all_inner_texts()
+    assert len(msgs) == 6 and p.locator('#f .campo-erro').count() == 6, 'cada campo obrigatório vazio deveria ser apontado: %s' % msgs
+    assert 'Corrija antes de enviar' in p.inner_text('#erro') and 'Descreva a atividade' in p.inner_text('#erro'), 'mensagem geral ausente'
+    assert not any(r['fn'] == 'criar_solicitacao' for r in p.evaluate('window.__rpcs || []')), 'formulário inválido não pode chegar ao banco'
+    foto(p, '41c-campos-obrigatorios', False)
+    print('ok - formulário: asterisco nos obrigatórios, espaços não valem, cada campo vazio apontado com mensagem, nada enviado')
     caixa = p.locator('.busca-obra input'); caixa.tap(); caixa.fill('exemplo')
     p.wait_for_selector('.bo-lista li[data-i]'); foto(p, '41b-pesquisa-obra-celular', False)
     p.locator('.bo-lista li[data-i]').first.tap(); p.wait_for_timeout(200)
@@ -347,6 +378,7 @@ with sync_playwright() as pw:
     print('ok - pesquisa de obras no celular (toque)')
     ir(p, '#/solicitacoes/s4'); foto(p, '42-solicitante-detalhe')
     assert p.locator('[data-acao=aprovar]').count() == 0, 'solicitante vê botão de aprovar'
+    assert p.locator('[data-acao=editar]').count() == 0 and 'Editar solicitação' not in p.inner_text('main'), 'solicitante vê Editar solicitação'
     print('ok - solicitante não vê ações administrativas')
     ctx.close()
 

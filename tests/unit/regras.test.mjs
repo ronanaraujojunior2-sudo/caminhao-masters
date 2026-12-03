@@ -110,3 +110,17 @@ test('paginação padrão das tabelas', async () => {
   assert.match(paginacaoHTML(p0), /data-pagina="-1" disabled/);
   assert.equal(paginacaoHTML(paginar([1, 2], 0)), '<p class="pag-info">2 registro(s)</p>');
 });
+
+test('campos obrigatórios da solicitação (espaços não contam)', () => {
+  const ok = { obra_id: 'o1', data: '2026-12-10', periodo: 'manha', categoria_id: 'c1', descricao: 'Içar formas', justificativa: 'Concretagem' };
+  assert.deepEqual(R.validarCamposSolicitacao(ok), {});
+  for (const campo of ['obra_id', 'data', 'periodo', 'categoria_id', 'descricao', 'justificativa']) {
+    const e = R.validarCamposSolicitacao({ ...ok, [campo]: '   ' });
+    assert.deepEqual(Object.keys(e), [campo], `campo ${campo} vazio deveria ser apontado`);
+  }
+  assert.match(R.validarCamposSolicitacao({ ...ok, periodo: 'noite' }).periodo, /manhã ou tarde/);
+  assert.match(R.validarCamposSolicitacao({ ...ok, descricao: 'ab' }).descricao, /mínimo 3/);
+  assert.match(R.validarCamposSolicitacao({ ...ok, justificativa: 'x'.repeat(1001) }).justificativa, /máximo 1000/);
+  assert.match(R.validarCamposSolicitacao({ ...ok, local_especifico: 'x'.repeat(201) }).local_especifico, /200/);
+  assert.equal(Object.keys(R.validarCamposSolicitacao({})).length, 6);
+});

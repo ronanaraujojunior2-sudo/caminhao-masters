@@ -1,9 +1,9 @@
 // SOLICITAÇÕES — lista (admin: todas; solicitante: as próprias) e detalhe com aprovação
-import { sb, estado, q, ehAdmin, msgErro } from '../api.js';
+import { sb, estado, q, ehAdmin, msgErro, offsetFuso } from '../api.js';
 import { esc, fmtData, fmtPeriodo, fmtDataHora, badgeStatus, badgePrioridade, opcoes, carregando, vazio, aviso,
-  janela, pedirTexto, ocupado, telLink, mapaLink, baixarArquivo } from '../ui.js';
+  janela, pedirTexto, ocupado, telLink, mapaLink, baixarArquivo, marcarErros, limparErroAoEditar } from '../ui.js';
 import { paginar, paginacaoHTML } from '../ui.js';
-import { STATUS_SOLICITACAO, PRIORIDADES } from '../lib/regras.js';
+import { STATUS_SOLICITACAO, PRIORIDADES, PERIODOS, validarCamposSolicitacao, validarAgendamento, hojeNoFuso } from '../lib/regras.js';
 import { criarXLSX } from '../lib/xlsx.js';
 import { aoMudarAgenda } from '../sync.js';
 import { atualizarPendentes } from '../app.js';
@@ -88,6 +88,7 @@ async function lista(el, params) {
 }
 
 const ROTULO_HIST = {
+  edicao: 'Editada pelo administrador',
   criacao: 'Solicitação criada', aprovacao: 'Aprovada', recusa: 'Recusada', esclarecimento_pedido: 'Esclarecimento solicitado',
   esclarecimento_resposta: 'Resposta do solicitante', cancelamento: 'Cancelada', conclusao: 'Concluída', prioridade: 'Prioridade',
   inicio_atendimento: 'Atendimento iniciado', fim_atendimento: 'Atendimento finalizado', comentario: 'Comentário',
@@ -96,11 +97,13 @@ const ROTULO_HIST = {
 
 async function detalhe(el, id) {
   const admin = ehAdmin();
+  let atual = null;
   async function desenhar() {
     const s = await q(sb.from('solicitacoes')
       .select('*, obras(*), caminhoes(nome, placa), solicitante:perfis!solicitacoes_solicitante_id_fkey(nome_completo), motorista:perfis!solicitacoes_execucao_motorista_id_fkey(nome_completo), decisor:perfis!solicitacoes_decidido_por_fkey(nome_completo)')
       .eq('id', id).maybeSingle());
     if (!s) { el.innerHTML = vazio('Solicitação não encontrada ou sem permissão de acesso.'); return; }
+    atual = s;
     const hist = await q(sb.from('solicitacao_historico').select('*, perfis(nome_completo)').eq('solicitacao_id', id).order('criado_em'));
     const dono = s.solicitante_id === estado.usuario.id;
     const o = s.obras;
@@ -112,6 +115,7 @@ async function detalhe(el, id) {
     if (admin && s.status === 'aprovada') acoes.push(['concluir', s.execucao === 'finalizada' ? 'Validar e concluir (libera o período)' : 'Concluir e liberar período', 'btn-pri']);
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status) && s.execucao !== 'em_atendimento') acoes.push(['cancelar', 'Cancelar solicitação', 'btn-perigo']);
     if (admin && ['pendente', 'esclarecimento', 'aprovada'].includes(s.status)) acoes.push(['prioridade', 'Definir prioridade', 'btn-sec']);
+    if (admin) acoes.push(['editar', 'Editar solicitação', 'btn-sec']);
     if (admin && s.status === 'concluida') acoes.push(['reabrir', 'Desfazer conclusão', 'btn-sec']);
     if (admin && s.status === 'aprovada' && s.execucao === 'aguardando') acoes.push(['desf_aprov', 'Desfazer aprovação', 'btn-sec']);
     if (admin && s.status === 'aprovada' && s.execucao === 'em_atendimento') acoes.push(['desf_inicio', 'Desfazer início do atendimento', 'btn-sec']);
@@ -213,6 +217,8 @@ async function detalhe(el, id) {
       }[acao];
       const t = await pedirTexto({ titulo: cfg[0], rotulo: 'Motivo', minimo: 5, textoOk: cfg[0], nota: cfg[1] + ' Tudo fica registrado no histórico e na auditoria.' });
       if (t) exec(cfg[2], { p_id: id, ...cfg[3], p_motivo: t }, cfg[4]);
+    } else if (acao === 'editar' && admin) {
+      await editarSolicitacao(atual, () => desenhar());
     } else if (acao === 'prioridade') {
       const r = await janela({
         titulo: 'Definir prioridade', corpo: `<form><label class="campo"><span>Prioridade</span><select name="p">${opcoes(Object.entries(PRIORIDADES), 'normal')}</select></label></form>`,
@@ -224,4 +230,89 @@ async function detalhe(el, id) {
   aoMudarAgenda(desenhar);
   el.innerHTML = carregando();
   await desenhar();
+}
+
+// ---------- EDIÇÃO (somente administrador; a permissão é conferida também no banco) ----------
+const CAMPOS_EDICAO = [['obra_id', 'Obra'], ['data', 'Data'], ['periodo', 'Período'], ['categoria_id', 'Categoria'], ['descricao', 'Descrição'],
+  ['justificativa', 'Justificativa'], ['local_especifico', 'Local na obra'], ['observacoes', 'Observações']];
+
+async function editarSolicitacao(s, aoSalvar) {
+  if (!s) return;
+  const [obras, cats] = await Promise.all([
+    q(sb.from('obras').select('id, nome, codigo_sienge, cliente, endereco, ativa').or(`ativa.eq.true,id.eq.${s.obra_id}`).order('nome')),
+    q(sb.from('categorias').select('id, nome, ativa').or(`ativa.eq.true,id.eq.${s.categoria_id}`).order('ordem')),
+  ]);
+  const podeMudarData = ['pendente', 'esclarecimento', 'aprovada'].includes(s.status) && s.execucao === 'aguardando';
+  const orig = { obra_id: s.obra_id, data: s.data, periodo: s.periodo, categoria_id: s.categoria_id, descricao: s.descricao || '',
+    justificativa: s.justificativa || '', local_especifico: s.local_especifico || '', observacoes: s.observacoes || '' };
+  const nomeObra = (v) => obras.find((o) => o.id === v)?.nome || s.obras?.nome || '—';
+  const nomeCat = (v) => (v === s.categoria_id ? s.categoria_nome : cats.find((c) => c.id === v)?.nome || '—');
+  const mostrar = { obra_id: nomeObra, data: fmtData, periodo: (v) => PERIODOS[v]?.rotulo || v, categoria_id: nomeCat };
+  const txt = (k, v) => (mostrar[k] ? mostrar[k](v) : (v || '(vazio)'));
+  let val = { ...orig, motivo: '', reanalisar: false };
+
+  for (;;) {
+    const r = await janela({
+      titulo: `Editar solicitação nº ${s.numero}`, largura: 'larga',
+      corpo: `<form novalidate>
+        <p class="muted">Solicitante: <b>${esc(s.solicitante?.nome_completo || '—')}</b> (não pode ser alterado). Situação: ${esc(STATUS_SOLICITACAO[s.status] || s.status)}.</p>
+        <div class="linha-campos">
+          <label class="campo"><span>Obra <b class="obr">*</b></span><select name="obra_id" required>${opcoes(obras.map((o) => [o.id, (o.codigo_sienge ? o.codigo_sienge + ' · ' : '') + o.nome + (o.ativa ? '' : ' (inativa)')]), val.obra_id, 'Selecione a obra')}</select></label>
+          <label class="campo"><span>Categoria do serviço <b class="obr">*</b></span><select name="categoria_id" required>${opcoes(cats.map((c) => [c.id, c.id === s.categoria_id ? s.categoria_nome : c.nome]), val.categoria_id, 'Selecione a categoria')}</select></label>
+        </div>
+        <div class="linha-campos">
+          <label class="campo"><span>Data <b class="obr">*</b></span><input type="date" name="data" required value="${esc(val.data)}" ${podeMudarData ? `min="${hojeNoFuso(Date.now(), offsetFuso())}"` : 'disabled'}></label>
+          <label class="campo"><span>Período <b class="obr">*</b></span><select name="periodo" required ${podeMudarData ? '' : 'disabled'}>${opcoes(Object.entries(PERIODOS).map(([k, p]) => [k, `${p.rotulo} (${p.horario})`]), val.periodo)}</select></label>
+        </div>
+        ${podeMudarData ? '' : '<p class="muted"><small>Data e período não podem ser alterados: a solicitação não está ativa ou o atendimento já começou.</small></p>'}
+        <label class="campo"><span>Descrição da atividade <b class="obr">*</b></span><textarea name="descricao" rows="3" required maxlength="1000">${esc(val.descricao)}</textarea></label>
+        <label class="campo"><span>Justificativa <b class="obr">*</b></span><textarea name="justificativa" rows="2" required maxlength="1000">${esc(val.justificativa)}</textarea></label>
+        <div class="linha-campos">
+          <label class="campo"><span>Local específico dentro da obra</span><input name="local_especifico" maxlength="200" value="${esc(val.local_especifico)}"></label>
+          <label class="campo"><span>Observações</span><input name="observacoes" maxlength="500" value="${esc(val.observacoes)}"></label>
+        </div>
+        ${s.status === 'aprovada' ? `<label class="check"><input type="checkbox" name="reanalisar" ${val.reanalisar ? 'checked' : ''}> Exigir nova aprovação se mudar obra, data, período ou categoria (a solicitação volta para análise)</label>
+          <p class="muted"><small>Sem marcar, a alteração fica registrada como validada por você e a solicitação continua aprovada.</small></p>` : ''}
+        <label class="campo"><span>Motivo da edição <b class="obr">*</b></span><textarea name="motivo" rows="2" required maxlength="500" placeholder="Ex.: correção de informação preenchida errada">${esc(val.motivo)}</textarea></label>
+        <p class="nota-reversao">A edição altera esta mesma solicitação (não cria outra). O histórico registra quem editou, quando e o que mudou; os valores anteriores ficam na auditoria. Se o novo período estiver ocupado, nada é alterado.</p>
+      </form>`,
+      aoAbrir: (fundo) => { const f = fundo.querySelector('form'); limparErroAoEditar(f); ativarBuscaObra(f.querySelector('[name=obra_id]'), obras); },
+      botoes: [{ texto: 'Cancelar', valor: null, classe: 'btn-sec' }, { texto: 'Revisar alterações', valor: 'ok' }],
+      validar: (d, form) => {
+        if (!podeMudarData) { d.data = orig.data; d.periodo = orig.periodo; }
+        const erros = validarCamposSolicitacao(d);
+        if (!erros.data && !erros.periodo && (d.data !== orig.data || d.periodo !== orig.periodo)) {
+          const e = validarAgendamento({ data: d.data, periodo: d.periodo, config: estado.config, admin: true, offsetMinutos: offsetFuso() });
+          if (e) erros.data = e;
+        }
+        if ((d.motivo || '').trim().length < 5) erros.motivo = 'Informe o motivo da edição (mínimo 5 caracteres).';
+        if (marcarErros(form, erros)) return Object.values(erros)[0];
+        if (!CAMPOS_EDICAO.some(([k]) => String(d[k] ?? '').trim() !== String(orig[k] ?? '').trim())) return 'Nenhuma informação foi alterada.';
+        return null;
+      },
+    });
+    if (!r) return;
+    const d = r.dados;
+    if (!podeMudarData) { d.data = orig.data; d.periodo = orig.periodo; }
+    val = { ...d, reanalisar: !!d.reanalisar };
+    const mudancas = CAMPOS_EDICAO.filter(([k]) => String(d[k] ?? '').trim() !== String(orig[k] ?? '').trim());
+    const chave = mudancas.some(([k]) => ['obra_id', 'data', 'periodo', 'categoria_id'].includes(k));
+    const efeito = s.status === 'aprovada' && chave
+      ? (val.reanalisar ? 'A solicitação voltará para <b>análise</b> (precisará de nova aprovação).' : 'A solicitação continuará <b>aprovada</b> (alteração validada por você).') : '';
+    const c = await janela({
+      titulo: 'Confirmar alterações',
+      corpo: `<p>Solicitação nº ${s.numero}. Confira o que será alterado:</p>
+        <ul class="lista-mudancas">${mudancas.map(([k, rot]) => `<li><b>${rot}:</b> ${esc(txt(k, orig[k]))} → <b>${esc(txt(k, String(d[k] ?? '').trim()))}</b></li>`).join('')}</ul>
+        ${efeito ? `<p>${efeito}</p>` : ''}<p class="muted"><small>Motivo: ${esc(d.motivo.trim())}</small></p>`,
+      botoes: [{ texto: 'Voltar e ajustar', valor: null, classe: 'btn-sec' }, { texto: 'Salvar alterações', valor: 'ok' }],
+    });
+    if (!c) continue;
+    try {
+      await q(sb.rpc('editar_solicitacao', { p_id: s.id, p_obra_id: d.obra_id, p_data: d.data, p_periodo: d.periodo, p_categoria_id: d.categoria_id,
+        p_descricao: d.descricao, p_justificativa: d.justificativa, p_local_especifico: d.local_especifico || null, p_observacoes: d.observacoes || null,
+        p_motivo: d.motivo, p_reanalisar: val.reanalisar }));
+      aviso('Solicitação atualizada. As alterações foram registradas no histórico.');
+      atualizarPendentes(); return aoSalvar?.();
+    } catch (ex) { aviso(msgErro(ex), 'erro'); }
+  }
 }

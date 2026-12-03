@@ -696,6 +696,93 @@ end $$;
 reset role;
 
 \echo ''
+\echo '--- 13. Campos obrigatórios e edição de solicitação (só o administrador edita)'
+select teste.entrar('sol3'); set role authenticated;
+do $$
+declare s public.solicitacoes; d date := teste.sabado() + 21;
+  q text := 'select public.criar_solicitacao(%L, %L, %L, %L, %L, %L, %L)';
+begin
+  perform teste.erro(format(q, teste.id('cam'), null, d, 'manha', teste.id('cat'), 'Desc ok', 'Just ok'), 'Selecione a obra', 'sem OBRA: recusado com mensagem específica');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), null, 'manha', teste.id('cat'), 'Desc ok', 'Just ok'), 'data da atividade', 'sem DATA: recusado');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, null, teste.id('cat'), 'Desc ok', 'Just ok'), 'período', 'sem PERÍODO: recusado');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'noite', teste.id('cat'), 'Desc ok', 'Just ok'), 'período', 'período inválido: recusado');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'manha', null, 'Desc ok', 'Just ok'), 'categoria', 'sem CATEGORIA: recusado');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), '    ', 'Just ok'), 'Descreva a atividade', 'DESCRIÇÃO só com espaços: recusada');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), 'ab', 'Just ok'), 'mínimo 3', 'descrição curta demais: recusada');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), repeat('x', 1001), 'Just ok'), 'máximo 1000', 'descrição longa demais: recusada');
+  perform teste.erro(format(q, teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), 'Desc ok', '   '), 'justificativa', 'JUSTIFICATIVA só com espaços: recusada');
+  perform teste.ok((select count(*) from public.solicitacoes where data = d) = 0, 'nenhuma tentativa inválida gravou solicitação');
+  s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), '  Içar formas  ', ' Concretagem ', '  ', null);
+  perform teste.ok(s.solicitante_id = teste.id('sol3') and s.descricao = 'Içar formas' and s.local_especifico is null,
+    'solicitante = usuário da sessão; espaços removidos; opcional vazio fica nulo');
+  insert into teste.ids values ('ed', s.id);
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, 'Nova desc', 'Just', null, null, 'Motivo válido')$x$,
+    s.id, teste.id('obra'), d, teste.id('cat')), 'permissão', 'solicitante NÃO edita (nem a própria) pela função');
+  perform teste.erro(format($x$update public.solicitacoes set descricao = 'alterada' where id = %L$x$, s.id), 'permission denied', 'solicitante NÃO edita pela tabela (requisição direta)');
+end $$;
+reset role;
+select teste.entrar('mot'); set role authenticated;
+do $$ begin
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, 'Nova desc', 'Just', null, null, 'Motivo válido')$x$,
+    teste.id('ed'), teste.id('obra'), teste.sabado() + 21, teste.id('cat')), 'permissão', 'motorista NÃO edita pela função');
+  perform teste.erro(format($x$update public.solicitacoes set observacoes = 'x' where id = %L$x$, teste.id('ed')), 'permission denied', 'motorista NÃO edita pela tabela');
+end $$;
+reset role;
+select teste.entrar('admin'); set role authenticated;
+do $$
+declare s public.solicitacoes; s2 public.solicitacoes; d date := teste.sabado() + 21; total int; h text;
+begin
+  select count(*) into total from public.solicitacoes;
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, 'Içar formas', 'Concretagem', null, null, '')$x$,
+    teste.id('ed'), teste.id('obra'), d, teste.id('cat')), 'motivo', 'edição exige motivo');
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, 'Içar formas', 'Concretagem', null, null, 'Sem mudança')$x$,
+    teste.id('ed'), teste.id('obra'), d, teste.id('cat')), 'Nenhuma informação', 'edição sem mudança é recusada');
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, '   ', 'Concretagem', null, null, 'Motivo válido')$x$,
+    teste.id('ed'), teste.id('obra'), d, teste.id('cat')), 'Descreva a atividade', 'edição não aceita descrição só com espaços');
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, 'Içar formas', 'Concretagem', null, null, 'Motivo válido')$x$,
+    teste.id('ed'), teste.id('obra_inativa'), d, teste.id('cat')), 'inativa', 'edição não troca para obra inativa');
+  s := public.editar_solicitacao(teste.id('ed'), teste.id('obra'), d, 'manha', teste.id('cat'), 'Içar formas e escoras', 'Concretagem',
+         'Bloco C', 'Levar cintas', 'Informações esquecidas');
+  perform teste.ok(s.id = teste.id('ed') and s.descricao = 'Içar formas e escoras' and s.local_especifico = 'Bloco C' and s.status = 'pendente'
+    and (select count(*) from public.solicitacoes) = total, 'admin edita o MESMO registro (sem duplicar)');
+  select texto into h from public.solicitacao_historico where solicitacao_id = s.id and tipo = 'edicao' order by id desc limit 1;
+  perform teste.ok(h like '%Descrição:%Içar formas%Içar formas e escoras%' and h like '%Local na obra:%Bloco C%' and h like '%Motivo: Informações esquecidas%'
+    and exists (select 1 from public.solicitacao_historico where solicitacao_id = s.id and tipo = 'edicao' and autor_id = auth.uid()),
+    'histórico registra quem editou e o que mudou (de → para)');
+  perform teste.ok(exists (select 1 from public.auditoria where tabela = 'solicitacoes' and registro_id = s.id::text and usuario_id = auth.uid()
+    and valor_anterior ->> 'descricao' = 'Içar formas' and valor_novo ->> 'descricao' = 'Içar formas e escoras' and justificativa like 'Solicitação editada:%'),
+    'auditoria preserva o valor anterior e o novo');
+  reset role;
+  perform teste.ok(exists (select 1 from public.notificacoes where usuario_id = s.solicitante_id and tipo = 'edicao'), 'solicitante notificado da edição');
+  set role authenticated;
+  -- aprovada: trocar o período mantendo a aprovação
+  s := public.aprovar_solicitacao(s.id);
+  s := public.editar_solicitacao(s.id, teste.id('obra'), d, 'tarde', teste.id('cat'), s.descricao, s.justificativa, s.local_especifico, s.observacoes, 'Obra pediu a tarde');
+  perform teste.ok(s.status = 'aprovada' and exists (select 1 from public.ocupacoes where origem_id = s.id and periodo = 'tarde')
+    and not exists (select 1 from public.ocupacoes where origem_id = s.id and periodo = 'manha'), 'troca de período move a reserva na agenda (aprovação mantida)');
+  perform teste.ok((select texto like '%aprovação mantida%' from public.solicitacao_historico where solicitacao_id = s.id and tipo = 'edicao' order by id desc limit 1),
+    'histórico informa que o administrador validou a alteração');
+  -- conflito: outro pedido ocupa a manhã; voltar para a manhã é recusado e nada muda
+  s2 := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), d, 'manha', teste.id('cat'), 'Outro serviço', 'Outra necessidade');
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'manha', %L, %L, %L, null, null, 'Tentativa com conflito')$x$,
+    s.id, teste.id('obra'), d, teste.id('cat'), s.descricao, s.justificativa), 'CONFLITO DE AGENDA', 'edição que causaria conflito é recusada');
+  perform teste.ok((select periodo from public.solicitacoes where id = s.id) = 'tarde' and (select count(*) from public.ocupacoes where data = d) = 2,
+    'após a recusa nada mudou (sem duplicidade na agenda)');
+  -- aprovada com mudança de data e pedido de nova análise
+  s := public.editar_solicitacao(s.id, teste.id('obra'), d + 1, 'tarde', teste.id('cat'), s.descricao, s.justificativa, s.local_especifico, s.observacoes, 'Mudança de data', true);
+  perform teste.ok(s.status = 'pendente' and s.decidido_por is null and exists (select 1 from public.ocupacoes where origem_id = s.id and data = d + 1),
+    'aprovada com nova data pode voltar para análise (nova validação)');
+  -- concluída: textos podem ser corrigidos; data não
+  s2 := public.aprovar_solicitacao(s2.id); s2 := public.concluir_solicitacao(s2.id, null);
+  perform teste.erro(format($x$select public.editar_solicitacao(%L, %L, %L, 'tarde', %L, %L, %L, null, null, 'Mudar data')$x$,
+    s2.id, teste.id('obra'), d + 2, teste.id('cat'), s2.descricao, s2.justificativa), 'só podem ser alterados', 'data de solicitação concluída não muda');
+  s2 := public.editar_solicitacao(s2.id, teste.id('obra'), s2.data, s2.periodo, teste.id('cat'), s2.descricao, s2.justificativa, null, 'Entregue no portão 2', 'Complemento');
+  perform teste.ok(s2.status = 'concluida' and s2.observacoes = 'Entregue no portão 2' and not exists (select 1 from public.ocupacoes where origem_id = s2.id),
+    'concluída: observação corrigida sem voltar a ocupar a agenda');
+end $$;
+reset role;
+
+\echo ''
 \echo '--- 10. Usuários: arquivar, reativar e excluir preservando o histórico'
 -- As funções svc_* são chamadas pela Edge Function "usuarios" (chave do servidor).
 set role authenticated;

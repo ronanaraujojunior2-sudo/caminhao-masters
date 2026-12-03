@@ -223,6 +223,10 @@ legend{padding:0 6px}
 .badge-aviso{color:var(--amb);background:var(--ambsoft);border-color:var(--amb)}
 .badge-ok{color:var(--blue);background:var(--soft);border-color:var(--blue)}
 
+.campo-erro input:not([type=radio]),.campo-erro select,.campo-erro textarea{border-color:var(--redt)!important;box-shadow:0 0 0 2px var(--redsoft)}
+.campo-erro .opcoes-periodo{outline:2px solid var(--redt);outline-offset:3px;border-radius:12px}
+.lista-mudancas{margin:6px 0 12px;padding-left:20px}.lista-mudancas li{margin:4px 0;overflow-wrap:anywhere}
+.msg-erro{display:block;color:var(--redt);font-weight:600;margin-top:4px}
 .nota-reversao{border-left:4px solid var(--redt);background:var(--redsoft);padding:8px 12px;border-radius:8px;font-size:14px;margin:6px 0 12px}
 .badge-anulado{color:var(--redt);border-color:var(--redt);background:var(--redsoft)}
 tr.anulado td{opacity:.6;text-decoration:line-through}tr.anulado td:last-child,tr.anulado td:first-child{text-decoration:none}

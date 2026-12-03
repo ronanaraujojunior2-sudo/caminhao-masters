@@ -1,6 +1,6 @@
 // SOLICITAR O CAMINHÃO
 import { sb, estado, q, ehAdmin, offsetFuso, msgErro } from '../api.js';
-import { esc, opcoes, lerForm, ocupado, aviso, fmtData, nomeDia, vazio } from '../ui.js';
+import { esc, opcoes, lerForm, ocupado, aviso, fmtData, nomeDia, vazio, marcarErros, limparErroAoEditar } from '../ui.js';
 import * as R from '../lib/regras.js';
 import { ativarBuscaObra } from '../busca-obra.js';
 import { aoMudarAgenda } from '../sync.js';
@@ -26,24 +26,26 @@ export async function render(el, params) {
       <div class="linha-campos">
         <label class="campo"><span>Obra <b class="obr">*</b></span><select name="obra_id" required>${opcoes(obras.map((o) => [o.id, (o.codigo_sienge ? o.codigo_sienge + ' · ' : '') + o.nome]), params.obra, 'Selecione a obra')}</select></label>
         ${estado.caminhoes.length > 1 ? `<label class="campo"><span>Caminhão <b class="obr">*</b></span><select name="caminhao_id" required>${opcoes(estado.caminhoes.map((c) => [c.id, `${c.nome} · ${c.placa}`]), estado.caminhaoId)}</select></label>` : ''}
-        <label class="campo"><span>Solicitante</span><input value="${esc(estado.perfil.nome_completo)}" disabled><small>Preenchido automaticamente pelo seu login.</small></label>
+        <label class="campo"><span>Solicitante <b class="obr">*</b></span><input value="${esc(estado.perfil.nome_completo)}" disabled><small>Preenchido automaticamente pelo seu login (não pode ser alterado).</small></label>
       </div>
       <div class="linha-campos">
         <label class="campo"><span>Data <b class="obr">*</b></span><input type="date" name="data" required min="${minData}" value="${dataInicial}"><small id="dia-semana"></small></label>
-        <div class="campo"><span>Período <b class="obr">*</b></span><div class="opcoes-periodo" id="periodos"></div></div>
+        <div class="campo"><span>Período <b class="obr">*</b></span><input type="hidden" name="periodo_campo"><div class="opcoes-periodo" id="periodos"></div></div>
       </div>
-      <label class="campo"><span>Categoria <b class="obr">*</b></span><select name="categoria_id" required>${opcoes(categorias.map((c) => [c.id, c.nome]), '', 'Selecione a categoria')}</select></label>
+      <label class="campo"><span>Categoria do serviço <b class="obr">*</b></span><select name="categoria_id" required>${opcoes(categorias.map((c) => [c.id, c.nome]), '', 'Selecione a categoria')}</select></label>
       <label class="campo"><span>Descrição da atividade <b class="obr">*</b></span><textarea name="descricao" rows="3" required maxlength="1000" placeholder="O que será transportado/movimentado, quantidades aproximadas, peso..."></textarea></label>
       <label class="campo"><span>Justificativa <b class="obr">*</b></span><textarea name="justificativa" rows="2" required maxlength="1000" placeholder="Por que o caminhão é necessário nesta data?"></textarea></label>
       <div class="linha-campos">
         <label class="campo"><span>Local específico dentro da obra</span><input name="local_especifico" maxlength="200" placeholder="Ex.: Bloco B, acesso pela rua lateral"></label>
         <label class="campo"><span>Observações</span><input name="observacoes" maxlength="500"></label>
       </div>
+      <p class="muted"><small><b class="obr">*</b> Campos obrigatórios.</small></p>
       <div id="erro" class="alerta alerta-erro" role="alert" hidden></div>
       <button class="btn btn-dest btn-grande" type="submit">Enviar solicitação</button>
     </form>`;
 
   const f = el.querySelector('#f');
+  limparErroAoEditar(f);
   ativarBuscaObra(f.querySelector('[name=obra_id]'), obras);  // só obras ativas (consulta acima)
   const caixa = el.querySelector('#periodos');
   let ocupados = {};
@@ -77,14 +79,12 @@ export async function render(el, params) {
     const d = lerForm(f);
     const erro = el.querySelector('#erro');
     erro.hidden = true;
-    const falta = [];
-    if (!d.obra_id) falta.push('obra');
-    if (!d.data) falta.push('data');
-    if (!d.periodo) falta.push('período');
-    if (!d.categoria_id) falta.push('categoria');
-    if (!d.descricao) falta.push('descrição');
-    if (!d.justificativa) falta.push('justificativa');
-    if (falta.length) { erro.textContent = 'Preencha: ' + falta.join(', ') + '.'; erro.hidden = false; return; }
+    const erros = R.validarCamposSolicitacao(d);
+    if (erros.periodo) { erros.periodo_campo = erros.periodo; delete erros.periodo; }
+    if (marcarErros(f, erros)) {
+      erro.innerHTML = `<b>Corrija antes de enviar:</b><ul>${Object.values(erros).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
+      erro.hidden = false; return;
+    }
     ocupado(f.querySelector('[type=submit]'), async () => {
       try {
         const s = await q(sb.rpc('criar_solicitacao', {

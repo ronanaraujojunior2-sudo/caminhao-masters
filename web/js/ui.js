@@ -72,7 +72,11 @@ export function janela({ titulo, corpo, botoes = [{ texto: 'Fechar', valor: null
         if (form) {
           const caixaErro = fundo.querySelector('.janela-erro');
           const mostrarErro = (m) => { caixaErro.textContent = m; caixaErro.hidden = false; caixaErro.scrollIntoView({ block: 'nearest' }); };
-          if (!form.checkValidity()) { form.reportValidity(); mostrarErro('Preencha os campos obrigatórios (marcados com *).'); return; }
+          if (!form.checkValidity()) {
+            const especifico = validar ? await validar(lerForm(form), form) : null;   // mensagem específica do campo, quando houver
+            if (!especifico) form.reportValidity();
+            mostrarErro(especifico || 'Preencha os campos obrigatórios (marcados com *).'); return;
+          }
           dados = lerForm(form);
           const erro = validar ? await validar(dados, form) : null;
           if (erro) { mostrarErro(erro); return; }
@@ -107,6 +111,32 @@ export async function pedirTexto({ titulo, rotulo: lbl, ajuda = '', obrigatorio 
 }
 
 // ---------- formulários ----------
+/** Marca os campos com erro (borda + mensagem logo abaixo) e devolve true se houver erro. erros = { name: mensagem } */
+export function marcarErros(form, erros = {}) {
+  form.querySelectorAll('.campo-erro').forEach((c) => c.classList.remove('campo-erro'));
+  form.querySelectorAll('.msg-erro').forEach((m) => m.remove());
+  form.querySelectorAll('[aria-invalid]').forEach((c) => c.removeAttribute('aria-invalid'));
+  let primeiro = null;
+  for (const [nome, msg] of Object.entries(erros)) {
+    const alvo = form.querySelector(`[name="${nome}"]`);
+    const campo = alvo?.closest('.campo');
+    if (!campo) continue;
+    campo.classList.add('campo-erro');
+    campo.querySelectorAll('input:not([type=radio]), select, textarea').forEach((c) => c.setAttribute('aria-invalid', 'true'));
+    const m = document.createElement('small'); m.className = 'msg-erro'; m.textContent = msg; campo.appendChild(m);
+    primeiro ||= campo;
+  }
+  primeiro?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  (primeiro?.querySelector('.busca-obra input, input:not([type=hidden]):not([disabled]), select, textarea'))?.focus({ preventScroll: true });
+  return Object.keys(erros).length > 0;
+}
+/** Tira a marca de erro do campo assim que a pessoa corrige. */
+export function limparErroAoEditar(form) {
+  const limpar = (e) => { const c = e.target.closest('.campo-erro'); if (!c) return; c.classList.remove('campo-erro'); c.querySelector('.msg-erro')?.remove();
+    c.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid')); };
+  form.addEventListener('input', limpar); form.addEventListener('change', limpar);
+}
+
 export function lerForm(form) {
   const dados = {};
   for (const el of form.elements) {
