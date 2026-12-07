@@ -80,8 +80,8 @@ export async function render(el, params) {
     desenhar();
   }
 
-  const livreValido = (data, periodo) => R.validarAgendamento({ data, periodo, config: estado.config, admin: ehAdmin(), offsetMinutos: off });
-  const passou = (data, periodo) => R.inicioPeriodoMs(data, periodo, off) + 5 * 3600000 < Date.now();
+  const livreValido = (data, periodo) => R.validarAgendamento({ data, periodo, offsetMinutos: off });
+  const passou = (data, periodo) => R.fimPeriodoMs(data, periodo, off) <= Date.now();   // período já terminou
 
   function visivel(it) {
     return R.filtrarItens([it], st.filtros).length === 1;
@@ -95,7 +95,7 @@ export async function render(el, params) {
       const ok = !passou(data, periodo);
       const esconder = !filtroLivre() || (st.filtros.periodo && st.filtros.periodo !== periodo) || st.filtros.obra || st.filtros.categoria;
       return `<button class="slot livre ${ok ? '' : 'passado'} ${esconder ? 'filtrado' : ''}" data-periodo="${rot}" data-livre="${data}|${periodo}">
-        ${ok ? `Disponível${podeSolicitar() ? '<small>Toque para solicitar</small>' : ''}` : '—'}</button>`;
+        ${ok ? `Disponível${podeSolicitar() ? `<small>${R.periodoEmAndamento(data, periodo, Date.now(), off) ? 'Em andamento · toque para solicitar' : 'Toque para solicitar'}</small>` : ''}` : '—'}</button>`;
     }
     const linhas = it.origem === 'solicitacao'
       ? `<span class="obra">${esc(it.obra_nome)}</span><span class="linha">${esc(it.categoria)}</span>
@@ -235,7 +235,7 @@ export async function render(el, params) {
   function clicarLivre(data, periodo) {
     if (!podeSolicitar()) return;
     const motivo = livreValido(data, periodo);
-    if (motivo) { aviso(motivo + ` (Regra atual: solicitar ${R.descreverAntecedencia(estado.config)}.)`, 'erro'); return; }
+    if (motivo) { aviso(motivo, 'erro'); return; }
     location.hash = `#/solicitar?data=${data}&periodo=${periodo}`;
   }
 

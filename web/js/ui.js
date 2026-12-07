@@ -24,6 +24,7 @@ export const rotulo = (txt) => esc(String(txt || '').replace(/_/g, ' ').replace(
 
 export function badgeStatus(s) { return `<span class="badge st-${esc(s)}">${esc(STATUS_SOLICITACAO[s] || s)}</span>`; }
 export function badgeSituacao(s) { const x = SITUACOES[s] || { rotulo: s, classe: '' }; return `<span class="badge ${x.classe}">${esc(x.rotulo)}</span>`; }
+export function badgeUltimaHora(x) { return x?.ultima_hora ? '<span class="badge badge-urgente" title="Solicitada dentro do prazo recomendado de antecedência">Última hora</span>' : ''; }
 export function badgePrioridade(p) { return p && p !== 'normal' ? `<span class="badge pr-${esc(p)}">Prioridade ${esc(PRIORIDADES[p] || p)}</span>` : ''; }
 
 // ---------- avisos (toasts) ----------

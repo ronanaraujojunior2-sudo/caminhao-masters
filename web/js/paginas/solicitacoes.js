@@ -1,6 +1,6 @@
 // SOLICITAÇÕES — lista (admin: todas; solicitante: as próprias) e detalhe com aprovação
 import { sb, estado, q, ehAdmin, msgErro, offsetFuso } from '../api.js';
-import { esc, fmtData, fmtPeriodo, fmtDataHora, badgeStatus, badgePrioridade, opcoes, carregando, vazio, aviso,
+import { esc, fmtData, fmtPeriodo, fmtDataHora, badgeStatus, badgePrioridade, badgeUltimaHora, opcoes, carregando, vazio, aviso,
   janela, pedirTexto, ocupado, telLink, mapaLink, baixarArquivo, marcarErros, limparErroAoEditar } from '../ui.js';
 import { paginar, paginacaoHTML } from '../ui.js';
 import { STATUS_SOLICITACAO, PRIORIDADES, PERIODOS, validarCamposSolicitacao, validarAgendamento, hojeNoFuso } from '../lib/regras.js';
@@ -58,7 +58,7 @@ async function lista(el, params) {
       <tr class="clicavel" data-id="${s.id}" tabindex="0"><td data-r="Nº"><b>${s.numero}</b></td><td data-r="Data">${fmtData(s.data)}</td>
       <td data-r="Período">${s.periodo === 'manha' ? 'Manhã' : 'Tarde'}</td><td data-r="Obra">${esc(s.obras?.nome)}</td>
       <td data-r="Categoria">${esc(s.categoria_nome)}</td>${admin ? `<td data-r="Solicitante">${esc(s.perfis?.nome_completo)}</td>` : ''}
-      <td data-r="Situação">${badgeStatus(s.status)} ${badgePrioridade(s.prioridade)}${s.execucao === 'finalizada' && s.status === 'aprovada' ? ' <span class="badge sit-finalizado">Finalizada pelo motorista</span>' : ''}</td></tr>`).join('')}
+      <td data-r="Situação">${badgeStatus(s.status)} ${badgeUltimaHora(s)} ${badgePrioridade(s.prioridade)}${s.execucao === 'finalizada' && s.status === 'aprovada' ? ' <span class="badge sit-finalizado">Finalizada pelo motorista</span>' : ''}</td></tr>`).join('')}
       </tbody></table></div>${paginacaoHTML(pg)}`;
   }
 
@@ -128,7 +128,7 @@ async function detalhe(el, id) {
     const ultimoPedido = [...hist].reverse().find((h) => h.tipo === 'esclarecimento_pedido');
     el.innerHTML = `
       <div class="cabecalho"><h1>Solicitação nº ${s.numero}</h1><div class="acoes"><a class="btn btn-sec" href="#/solicitacoes">Voltar à lista</a><a class="btn btn-sec" href="#/agenda?data=${s.data}">Ver na agenda</a></div></div>
-      <p>${badgeStatus(s.status)} ${badgePrioridade(s.prioridade)}
+      <p>${badgeStatus(s.status)} ${badgeUltimaHora(s)} ${badgePrioridade(s.prioridade)}
         ${s.execucao === 'em_atendimento' ? '<span class="badge sit-atendimento">Em atendimento</span>' : ''}
         ${s.execucao === 'finalizada' && s.status === 'aprovada' ? '<span class="badge sit-finalizado">Finalizada pelo motorista — aguardando validação</span>' : ''}</p>
       ${s.status === 'esclarecimento' && ultimoPedido && (dono || admin) ? `<div class="alerta alerta-aviso"><b>Esclarecimento solicitado:</b> ${esc(ultimoPedido.texto)}<br>
@@ -282,7 +282,7 @@ async function editarSolicitacao(s, aoSalvar) {
         if (!podeMudarData) { d.data = orig.data; d.periodo = orig.periodo; }
         const erros = validarCamposSolicitacao(d);
         if (!erros.data && !erros.periodo && (d.data !== orig.data || d.periodo !== orig.periodo)) {
-          const e = validarAgendamento({ data: d.data, periodo: d.periodo, config: estado.config, admin: true, offsetMinutos: offsetFuso() });
+          const e = validarAgendamento({ data: d.data, periodo: d.periodo, offsetMinutos: offsetFuso() });
           if (e) erros.data = e;
         }
         if ((d.motivo || '').trim().length < 5) erros.motivo = 'Informe o motivo da edição (mínimo 5 caracteres).';

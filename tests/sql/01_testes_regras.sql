@@ -124,8 +124,8 @@ begin
   perform teste.ok(s.categoria_nome = 'Transporte de materiais', 'nome da categoria preservado na solicitação');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'x desc', 'just')$q$,
     teste.id('cam'), teste.id('obra'), teste.dia(1), teste.id('cat')), 'CONFLITO DE AGENDA', 'mesmo período bloqueado por solicitação pendente');
-  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'desc', 'just')$q$,
-    teste.id('cam'), teste.id('obra'), current_date, teste.id('cat')), '', 'hoje recusado (passado ou antecedência)');
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
+    teste.id('cam'), teste.id('obra'), current_date - 1, teste.id('cat')), 'já terminou', 'período que já TERMINOU é recusado (ontem)');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
     teste.id('cam'), teste.id('obra_inativa'), teste.dia(1), teste.id('cat')), 'inativa', 'obra inativa não recebe solicitação');
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'noite', %L, 'desc', 'just')$q$,
@@ -139,20 +139,22 @@ begin
 end $$;
 reset role;
 
--- antecedência configurável
+-- antecedência configurável: NÃO impede mais o cadastro; marca como "última hora"
 select teste.entrar('admin'); set role authenticated;
 update public.configuracoes set antecedencia_modo = 'personalizado', antecedencia_horas = 24*30;
 reset role;
 select teste.entrar('sol2'); set role authenticated;
-do $$ begin
-  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
-    teste.id('cam'), teste.id('obra'), teste.dia(2), teste.id('cat')), 'Antecedência mínima de 720', 'antecedência personalizada respeitada');
+do $$ declare s public.solicitacoes; begin
+  s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), teste.dia(2), 'tarde', teste.id('cat'), 'Pedido urgente', 'Demanda surgiu hoje');
+  perform teste.ok(s.status = 'pendente' and s.ultima_hora, 'dentro da antecedência (720 h): ACEITA, pendente e marcada como última hora');
 end $$;
 reset role;
 select teste.entrar('admin'); set role authenticated;
-do $$ begin
-  perform public.criar_solicitacao(teste.id('cam'), teste.id('obra'), teste.dia(2), 'tarde', teste.id('outros'), 'Urgente admin', 'Emergência');
-  perform teste.ok(true, 'administrador pode agendar com prazo menor');
+do $$ declare s public.solicitacoes; begin
+  s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), teste.dia(2), 'manha', teste.id('outros'), 'Urgente admin', 'Emergência');
+  perform teste.ok(s.ultima_hora and s.status = 'pendente', 'administrador registra última hora (segue o fluxo de aprovação)');
+  perform teste.ok((select titulo from public.notificacoes where usuario_id = auth.uid() and link = '#/solicitacoes/' || (select id from public.solicitacoes where descricao = 'Pedido urgente'))
+    like 'URGENTE — última hora%', 'administrador recebe aviso URGENTE da solicitação de última hora');
 end $$;
 update public.configuracoes set antecedencia_modo = 'proximo_dia_util';
 reset role;
@@ -569,8 +571,6 @@ select teste.entrar('sol3'); set role authenticated;
 do $$ begin
   perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
     teste.id('cam'), teste.id('obra'), teste.sabado() + 7, teste.id('cat')), 'bloqueio administrativo', 'sábado bloqueado pelo admin NÃO recebe solicitação');
-  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'tarde', %L, 'desc', 'just')$q$,
-    teste.id('cam'), teste.id('obra'), public.fn_hoje_local(), teste.id('cat')), '', 'antecedência: hoje continua recusado');
 end $$;
 reset role;
 
@@ -779,6 +779,101 @@ begin
   s2 := public.editar_solicitacao(s2.id, teste.id('obra'), s2.data, s2.periodo, teste.id('cat'), s2.descricao, s2.justificativa, null, 'Entregue no portão 2', 'Complemento');
   perform teste.ok(s2.status = 'concluida' and s2.observacoes = 'Entregue no portão 2' and not exists (select 1 from public.ocupacoes where origem_id = s2.id),
     'concluída: observação corrigida sem voltar a ocupar a agenda');
+end $$;
+reset role;
+
+\echo ''
+\echo '--- 14. Última hora: mesmo dia e mesmo período (inclusive depois de começar)'
+select teste.entrar('sol3'); set role authenticated;
+do $$
+declare s public.solicitacoes; p text; d date := public.fn_hoje_local(); feito boolean := false; agora text := to_char(now() at time zone public.fn_fuso(), 'HH24:MI');
+begin
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, 'manha', %L, 'desc ok', 'just ok')$q$,
+    teste.id('cam'), teste.id('obra'), d - 1, teste.id('cat')), 'já terminou', 'período de ontem: recusado (já terminou)');
+  foreach p in array array['manha','tarde'] loop
+    if public.fn_fim_periodo(d, p) > now() and not exists (select 1 from public.ocupacoes where caminhao_id = teste.id('cam') and data = d and periodo = p) then
+      s := public.criar_solicitacao(teste.id('cam'), teste.id('obra'), d, p, teste.id('cat'), 'Demanda urgente do dia', 'Surgiu durante o expediente');
+      perform teste.ok(s.status = 'pendente' and s.ultima_hora,
+        format('às %s: solicitação para HOJE (%s%s) aceita, pendente e marcada como última hora', agora, p,
+               case when public.fn_inicio_periodo(d, p) <= now() then ', período JÁ INICIADO' else '' end));
+      insert into teste.ids values ('hoje', s.id); feito := true; exit;
+    elsif public.fn_fim_periodo(d, p) <= now() then
+      perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, %L, %L, 'desc ok', 'just ok')$q$,
+        teste.id('cam'), teste.id('obra'), d, p, teste.id('cat')), 'já terminou', format('às %s: %s de hoje já terminou e é recusado', agora, p));
+    end if;
+  end loop;
+  if not feito then perform teste.ok(true, format('às %s não há período livre em aberto hoje (caso coberto pelos testes de horário fixo)', agora)); end if;
+end $$;
+reset role;
+select teste.entrar('admin'); set role authenticated;
+do $$
+declare s public.solicitacoes; v uuid := teste.id('hoje'); n int;
+begin
+  if v is null then perform teste.ok(true, 'sem solicitação de hoje para aprovar nesta execução'); return; end if;
+  -- disponibilidade: o período de hoje está reservado; outra solicitação para ele é recusada com o conflito descrito
+  select * into s from public.solicitacoes where id = v;
+  perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, %L, %L, 'Outra urgência', 'Outro motivo')$q$,
+    teste.id('cam'), teste.id('obra'), s.data, s.periodo, teste.id('cat')), 'CONFLITO DE AGENDA', 'conflito real continua identificado (mesmo dia e período)');
+  s := public.aprovar_solicitacao(v);
+  perform teste.ok(s.status = 'aprovada', 'administrador APROVA a solicitação de última hora (período em andamento)');
+  select count(*) into n from public.ocupacoes where caminhao_id = s.caminhao_id and data = s.data and periodo = s.periodo;
+  perform teste.ok(n = 1, 'uma única reserva no período (sem duplicidade nem sobreposição)');
+  perform teste.ok((select count(*) from public.solicitacao_historico where solicitacao_id = v and tipo in ('criacao','aprovacao')) = 2
+    and (select texto from public.solicitacao_historico where solicitacao_id = v and tipo = 'criacao') = 'Solicitação de última hora criada.',
+    'histórico registra criação (última hora) e aprovação');
+  reset role;
+  perform teste.ok(exists (select 1 from public.notificacoes where tipo = 'programacao' and titulo like 'Atividade para HOJE%'), 'motorista avisado: atividade para HOJE');
+  set role authenticated;
+end $$;
+reset role;
+
+-- horários fixos (independe da hora em que o teste roda): ajusta o fuso da configuração
+-- para que a hora local "agora" seja a desejada, testa e restaura o fuso original
+create or replace function teste.fuso_com_hora(h_min numeric, h_max numeric) returns text language plpgsql as $$
+declare o int; tz text; h numeric;
+begin
+  for o in -12..14 loop
+    tz := case when o >= 0 then 'Etc/GMT-' || o else 'Etc/GMT+' || (-o) end;
+    h := extract(hour from now() at time zone tz) + extract(minute from now() at time zone tz) / 60.0;
+    if h >= h_min and h < h_max then return tz; end if;
+  end loop;
+  return null;
+end $$;
+do $$
+declare
+  casos text[][] := array[['8','10','manha','aceita','08h pedindo a MANHÃ do mesmo dia (período já iniciado)'],
+                          ['11','12','tarde','aceita','11h pedindo a TARDE do mesmo dia'],
+                          ['14','16','tarde','aceita','14h pedindo a TARDE do mesmo dia (período já iniciado)'],
+                          ['12.25','12.75','manha','recusa','12h30 pedindo a MANHÃ do mesmo dia (já terminou)']];
+  c text[]; tz text; fuso_orig text; d date; s public.solicitacoes; i int; cam uuid;
+begin
+  -- caminhão só destes casos, para a agenda do dia estar livre
+  insert into public.caminhoes (nome, placa, marca_modelo, responsavel_nome) values ('Munck Teste Hora','HOR4A00','Teste','Responsável Teste') returning id into cam;
+  select fuso_horario into fuso_orig from public.configuracoes where id = 1;
+  for i in 1..array_length(casos, 1) loop
+    c := array[casos[i][1], casos[i][2], casos[i][3], casos[i][4], casos[i][5]];
+    tz := teste.fuso_com_hora(c[1]::numeric, c[2]::numeric);
+    update public.configuracoes set fuso_horario = tz where id = 1;
+    d := public.fn_hoje_local();
+    perform set_config('request.jwt.claims', json_build_object('sub', teste.id('sol3'), 'role', 'authenticated',
+      'iat', floor(extract(epoch from now()))::bigint)::text, true);
+    if exists (select 1 from public.ocupacoes where caminhao_id = cam and data = d and periodo = c[3]) then
+      perform teste.ok(true, 'às ' || c[5] || ': período já ocupado por outro teste (pulado)'); continue;
+    end if;
+    set local role authenticated;
+    if c[4] = 'aceita' then
+      s := public.criar_solicitacao(cam, teste.id('obra'), d, c[3], teste.id('cat'), 'Urgência ' || i, 'Demanda do dia');
+      perform teste.ok(s.status = 'pendente' and s.ultima_hora, 'às ' || c[5] || ': ACEITA (pendente, última hora)');
+      reset role;
+      update public.solicitacoes set status = 'cancelada' where id = s.id;   -- libera o período para os próximos casos
+    else
+      perform teste.erro(format($q$select public.criar_solicitacao(%L, %L, %L, %L, %L, 'desc ok', 'just ok')$q$,
+        cam, teste.id('obra'), d, c[3], teste.id('cat')), 'já terminou', 'às ' || c[5] || ': RECUSADA');
+      reset role;
+    end if;
+  end loop;
+  update public.configuracoes set fuso_horario = fuso_orig where id = 1;
+  update public.caminhoes set ativo = false where id = cam;
 end $$;
 reset role;
 

@@ -14,14 +14,15 @@ export async function render(el, params) {
     q(sb.from('categorias').select('id, nome').eq('ativa', true).order('ordem')),
   ]);
   if (!obras.length) { el.innerHTML = `<h1>Solicitar caminhão</h1>${vazio('Nenhuma obra ativa cadastrada. ' + (admin ? 'Cadastre em Cadastros > Obras.' : 'Procure o administrador.'))}`; return; }
-  const minData = R.primeiraDataPermitida({ config: estado.config, admin, offsetMinutos: off });
+  const minData = R.primeiraDataPermitida({ offsetMinutos: off });
   const dataInicial = params.data && params.data >= minData ? params.data : '';
 
   el.innerHTML = `
     <div class="cabecalho"><h1>Solicitar caminhão</h1><div class="acoes"><a class="btn btn-sec" href="#/agenda">Ver agenda</a></div></div>
     <div class="alerta alerta-info">Solicitações por <b>período completo</b>: Manhã (07h–12h) ou Tarde (13h–17h), todos os dias (inclusive sábados e domingos, se o período não estiver bloqueado),
-      ${esc(R.descreverAntecedencia(estado.config))}.${admin ? ' <b>Administrador:</b> você pode agendar com prazo menor (fica registrado na auditoria).' : ''}
-      A solicitação reserva o período provisoriamente até a análise do administrador.</div>
+      inclusive <b>de última hora</b>: para hoje e até para o período em andamento (manhã até 12h, tarde até 17h).
+      O prazo recomendado é solicitar ${esc(R.descreverAntecedencia(estado.config))}; pedidos dentro desse prazo são aceitos e chegam ao administrador como <b>urgentes</b>.
+      A solicitação reserva o período provisoriamente até a análise do administrador (não é aprovada automaticamente).</div>
     <form id="f" class="cartao" novalidate>
       <div class="linha-campos">
         <label class="campo"><span>Obra <b class="obr">*</b></span><select name="obra_id" required>${opcoes(obras.map((o) => [o.id, (o.codigo_sienge ? o.codigo_sienge + ' · ' : '') + o.nome]), params.obra, 'Selecione a obra')}</select></label>
@@ -63,10 +64,13 @@ export async function render(el, params) {
     caixa.innerHTML = ['manha', 'tarde'].map((p) => {
       const regra = data ? R.validarAgendamento({ data, periodo: p, config: estado.config, admin, offsetMinutos: off }) : 'Escolha a data.';
       const oc = ocupados[p];
-      const motivo = oc ? (oc === 'solicitacao' ? 'Já reservado' : oc === 'bloqueio' ? 'Bloqueado' : 'Em manutenção') : regra;
+      const motivo = oc ? (oc === 'solicitacao' ? 'Indisponível: já reservado por outra solicitação' : oc === 'bloqueio' ? 'Indisponível: bloqueado pelo administrador' : 'Indisponível: manutenção programada') : regra;
       const ok = !motivo;
-      return `<label class="opcao-periodo ${ok ? '' : 'indisponivel'}"><input type="radio" name="periodo" value="${p}" ${ok ? '' : 'disabled'} ${ok && marcado === p ? 'checked' : ''} required>
-        <span><b>${R.PERIODOS[p].rotulo}</b><small>${R.PERIODOS[p].horario}</small><small>${ok ? 'Disponível' : esc(motivo)}</small></span></label>`;
+      const urgente = ok && R.ehUltimaHora({ data, periodo: p, config: estado.config, offsetMinutos: off });
+      const andamento = ok && R.periodoEmAndamento(data, p, Date.now(), off);
+      const situacao = !ok ? esc(motivo) : andamento ? `Em andamento — pode solicitar até ${R.PERIODOS[p].fim}h` : urgente ? 'Disponível · última hora' : 'Disponível';
+      return `<label class="opcao-periodo ${ok ? '' : 'indisponivel'} ${urgente ? 'ultima-hora' : ''}"><input type="radio" name="periodo" value="${p}" ${ok ? '' : 'disabled'} ${ok && marcado === p ? 'checked' : ''} required>
+        <span><b>${R.PERIODOS[p].rotulo}</b><small>${R.PERIODOS[p].horario}</small><small>${situacao}</small></span></label>`;
     }).join('');
   }
   f.data.addEventListener('change', atualizarPeriodos);
@@ -92,7 +96,8 @@ export async function render(el, params) {
           p_categoria_id: d.categoria_id, p_descricao: d.descricao, p_justificativa: d.justificativa,
           p_local_especifico: d.local_especifico || null, p_observacoes: d.observacoes || null,
         }));
-        aviso(`Solicitação nº ${s.numero} enviada. O período está reservado até a análise do administrador.`);
+        aviso(s.ultima_hora ? `Solicitação nº ${s.numero} enviada como URGENTE (última hora). O administrador foi avisado; o período está reservado até a análise.`
+          : `Solicitação nº ${s.numero} enviada. O período está reservado até a análise do administrador.`);
         location.hash = `#/solicitacoes/${s.id}`;
       } catch (ex) {
         erro.textContent = msgErro(ex); erro.hidden = false;

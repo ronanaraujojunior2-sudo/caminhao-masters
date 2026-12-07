@@ -112,34 +112,43 @@ export function descreverAntecedencia(config) {
   return h === null ? 'a partir do dia seguinte' : `com pelo menos ${h} horas de antecedência`;
 }
 
+export function fimPeriodoMs(iso, periodo, offsetMinutos = -240) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const hora = PERIODOS[periodo]?.fim ?? 12;
+  return Date.UTC(y, m - 1, d, hora, 0, 0) - offsetMinutos * 60000;
+}
+
 /**
  * Verifica se um período pode ser solicitado. Retorna null se ok, ou a mensagem do motivo.
- * Mesma lógica de public.fn_validar_data_agendamento.
+ * Mesma lógica de public.fn_validar_data_agendamento: só recusa período que JÁ TERMINOU
+ * (manhã até 12h, tarde até 17h). Solicitações de última hora — inclusive para o mesmo dia e
+ * período em andamento — são aceitas e seguem para aprovação. (config/admin mantidos por compatibilidade)
  */
-export function validarAgendamento({ data, periodo, config, agoraMs = Date.now(), admin = false, offsetMinutos = -240 }) {
+export function validarAgendamento({ data, periodo, agoraMs = Date.now(), offsetMinutos = -240 }) {
   if (!data || !PERIODOS[periodo]) return 'Informe a data e o período (manhã ou tarde).';
-  const inicio = inicioPeriodoMs(data, periodo, offsetMinutos);
-  if (inicio <= agoraMs) return 'Este período já começou ou já passou. Escolha uma data futura.';
-  if (admin) return null;
-  const h = horasAntecedencia(config);
-  if (h === null) {
-    if (data < somarDias(hojeNoFuso(agoraMs, offsetMinutos), 1)) {
-      return 'Antecedência mínima: a solicitação deve ser para o dia seguinte ou depois.';
-    }
-  } else if (inicio - agoraMs < h * 3600000) {
-    return `Antecedência mínima de ${h} horas não respeitada para este período.`;
+  if (fimPeriodoMs(data, periodo, offsetMinutos) <= agoraMs) {
+    return 'Este período já terminou (manhã até 12h, tarde até 17h). Escolha um período atual ou futuro.';
   }
   return null;
 }
 
-/** Primeira data que pode ser escolhida no formulário (para o atributo min). */
-export function primeiraDataPermitida({ config, agoraMs = Date.now(), admin = false, offsetMinutos = -240 }) {
-  let d = hojeNoFuso(agoraMs, offsetMinutos);
-  for (let i = 0; i < 60; i++) {
-    if (validarAgendamento({ data: d, periodo: 'tarde', config, agoraMs, admin, offsetMinutos }) === null) return d;
-    d = somarDias(d, 1);
-  }
-  return d;
+/** Está dentro do prazo recomendado de antecedência? Então é "última hora" (mesma regra de public.fn_ultima_hora). */
+export function ehUltimaHora({ data, periodo, config, agoraMs = Date.now(), offsetMinutos = -240 }) {
+  if (!data || !PERIODOS[periodo]) return false;
+  const h = horasAntecedencia(config);
+  if (h === null) return data <= hojeNoFuso(agoraMs, offsetMinutos);
+  return inicioPeriodoMs(data, periodo, offsetMinutos) - agoraMs < h * 3600000;
+}
+
+/** O período já começou (ainda pode ser solicitado se não terminou). */
+export function periodoEmAndamento(data, periodo, agoraMs = Date.now(), offsetMinutos = -240) {
+  return inicioPeriodoMs(data, periodo, offsetMinutos) <= agoraMs && fimPeriodoMs(data, periodo, offsetMinutos) > agoraMs;
+}
+
+/** Primeira data que pode ser escolhida no formulário (para o atributo min): hoje, se a tarde ainda não terminou. */
+export function primeiraDataPermitida({ agoraMs = Date.now(), offsetMinutos = -240 } = {}) {
+  const hoje = hojeNoFuso(agoraMs, offsetMinutos);
+  return validarAgendamento({ data: hoje, periodo: 'tarde', agoraMs, offsetMinutos }) === null ? hoje : somarDias(hoje, 1);
 }
 
 /** Monta a grade de uma semana: { 'AAAA-MM-DD': { manha: item|null, tarde: item|null } } */

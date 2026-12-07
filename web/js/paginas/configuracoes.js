@@ -10,9 +10,9 @@ export async function render(el) {
     el.innerHTML = `<div class="cabecalho"><h1>Configurações</h1></div>
       <form id="f-cfg" class="cartao"><h2>Regras da agenda</h2>
         <div class="linha-campos">
-          <label class="campo"><span>Antecedência mínima para solicitar</span><select name="antecedencia_modo" id="modo">${opcoes([['proximo_dia_util', 'A partir do dia seguinte'],
+          <label class="campo"><span>Prazo recomendado de antecedência</span><select name="antecedencia_modo" id="modo">${opcoes([['proximo_dia_util', 'A partir do dia seguinte'],
             ['24h', '24 horas'], ['48h', '48 horas'], ['personalizado', 'Prazo personalizado (horas)']], cfg.antecedencia_modo)}</select>
-            <small>Atual: solicitar ${esc(descreverAntecedencia(cfg))}. O administrador pode agendar com prazo menor.</small></label>
+            <small>Atual: solicitar ${esc(descreverAntecedencia(cfg))}. Não impede o cadastro: pedidos dentro desse prazo (inclusive para o mesmo dia e o período em andamento) são aceitos, marcados como <b>última hora</b> e avisados ao administrador como urgentes. Nada é aprovado automaticamente.</small></label>
           <label class="campo" id="c-horas" ${cfg.antecedencia_modo === 'personalizado' ? '' : 'hidden'}><span>Horas de antecedência</span><input name="antecedencia_horas" type="number" min="0" max="720" value="${cfg.antecedencia_horas}"></label>
         </div>
         ${camposHTML([{ n: 'materiais_obrigatorios', t: 'Exigir preenchimento de materiais transportados no registro de atendimento', tipo: 'checkbox' }], cfg)}

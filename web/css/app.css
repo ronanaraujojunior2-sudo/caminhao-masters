@@ -218,6 +218,8 @@ legend{padding:0 6px}
 .sit-manutencao{color:var(--pursoft);background:var(--pur);border-color:var(--pur)}
 .sit-bloqueado{color:var(--grysoft);background:var(--gry);border-color:var(--gry)}
 .pr-alta{color:var(--redt);border-color:var(--redt);background:var(--surf)}
+.badge-urgente{color:var(--onred);border-color:var(--redbg);background:var(--redbg);font-weight:700}
+.opcao-periodo.ultima-hora small:last-child{color:var(--redt);font-weight:600}
 .pr-urgente{color:var(--onred);border-color:var(--redbg);background:var(--redbg)}
 .pr-baixa{color:var(--mute);border-color:var(--mute);background:var(--surf)}
 .badge-aviso{color:var(--amb);background:var(--ambsoft);border-color:var(--amb)}

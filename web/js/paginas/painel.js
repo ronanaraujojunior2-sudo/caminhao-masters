@@ -1,7 +1,7 @@
 // PAINEL GERAL DO ADMINISTRADOR — padrão de painel da plataforma Masters.
 // Somente dados reais do banco. Cada indicador, alerta e linha abre a tela correspondente.
 import { sb, q, caminhaoAtual, offsetFuso, estado, msgErro } from '../api.js';
-import { esc, fmtData, fmtDataHora, fmtNum, badgeSituacao, badgePrioridade, rotulo } from '../ui.js';
+import { esc, fmtData, fmtDataHora, fmtNum, badgeSituacao, badgePrioridade, badgeUltimaHora, rotulo } from '../ui.js';
 import * as R from '../lib/regras.js';
 import { aoMudarAgenda } from '../sync.js';
 
@@ -37,7 +37,7 @@ export async function render(el) {
     try {
       dados = await Promise.all([
         cam ? q(sb.from('vw_agenda').select('*').eq('caminhao_id', cam.id).gte('data', dias[0]).lte('data', dias[6])) : [],
-        q(sb.from('solicitacoes').select('id, numero, data, periodo, prioridade, categoria_nome, obras(nome), perfis!solicitacoes_solicitante_id_fkey(nome_completo)').eq('status', 'pendente').order('data').limit(20)),
+        q(sb.from('solicitacoes').select('id, numero, data, periodo, prioridade, ultima_hora, categoria_nome, obras(nome), perfis!solicitacoes_solicitante_id_fkey(nome_completo)').eq('status', 'pendente').order('data').limit(20)),
         q(sb.from('solicitacoes').select('id', { count: 'exact', head: true }).eq('status', 'esclarecimento')),
         q(sb.from('solicitacoes').select('id, numero, data, periodo, obras(nome)').eq('status', 'aprovada').eq('execucao', 'finalizada').order('data')),
         q(sb.from('ocorrencias').select('id, tipo, descricao, data_hora').neq('status', 'resolvida').order('data_hora', { ascending: false }).limit(10)),
@@ -53,7 +53,7 @@ export async function render(el) {
     const [agenda, pend, escl, final, ocs, chk, manut, planos, docs] = dados;
     atualizadoEm = new Date();
     const g = R.montarGrade(dias, agenda);
-    const livres = dias.reduce((n, d) => n + ['manha', 'tarde'].filter((p) => !g[d][p] && R.inicioPeriodoMs(d, p, off) > Date.now()).length, 0);
+    const livres = dias.reduce((n, d) => n + ['manha', 'tarde'].filter((p) => !g[d][p] && R.fimPeriodoMs(d, p, off) > Date.now()).length, 0);
     const ocupados = dias.reduce((n, d) => n + ['manha', 'tarde'].filter((p) => g[d][p]).length, 0);
     const manut30 = manut.filter((m) => m.data <= R.somarDias(hoje, 30));
     const vencidas = planos.filter((p) => p.situacao === 'vencida').length;
@@ -103,7 +103,7 @@ export async function render(el) {
       <section class="pn-card"><div class="pn-ch"><h2>Solicitações aguardando aprovação</h2><a href="#/solicitacoes?aba=analise">Ver todas ›</a></div>
         ${pend.length ? pend.map((s) => `<a class="pn-al" href="#/solicitacoes/${s.id}"><span class="pn-ic">${svg(IC.clip)}</span>
           <span class="pn-at"><b>nº ${s.numero} — ${fmtData(s.data)} · ${s.periodo === 'manha' ? 'manhã' : 'tarde'} · ${esc(s.obras?.nome)}</b>
-          <small>${esc(s.categoria_nome)} · ${esc(s.perfis?.nome_completo)}</small></span>${badgePrioridade(s.prioridade)}${CHEV}</a>`).join('')
+          <small>${esc(s.categoria_nome)} · ${esc(s.perfis?.nome_completo)}</small></span>${badgeUltimaHora(s)}${badgePrioridade(s.prioridade)}${CHEV}</a>`).join('')
         : '<p class="pn-ok">Nenhuma solicitação aguardando aprovação.</p>'}
         ${ocs.length ? `<h3>Ocorrências recentes</h3>${ocs.slice(0, 5).map((o) => `<a class="pn-al" href="#/ocorrencias"><span class="pn-ic red">${svg(IC.alert)}</span>
           <span class="pn-at"><b>${rotulo(o.tipo)}</b><small>${esc(o.descricao.slice(0, 90))} · ${fmtDataHora(o.data_hora)}</small></span>${CHEV}</a>`).join('')}` : ''}

@@ -39,32 +39,37 @@ test('início do período no fuso de Manaus', () => {
   assert.equal(R.hojeNoFuso(Date.UTC(2026, 10, 20, 2, 0)), '2026-11-19'); // 22h do dia 19 em Manaus
 });
 
-test('regra: a partir do dia seguinte (sábado e domingo permitidos)', () => {
+// hora local de Manaus (UTC-4) em 19/11/2026
+const H = (h, m = 0) => Date.UTC(2026, 10, 19, h + 4, m);
+
+test('última hora: mesmo dia e mesmo período são ACEITOS até o fim do período', () => {
   const c = cfg('proximo_dia_util');
-  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: AGORA }), /dia seguinte/);
-  assert.equal(R.validarAgendamento({ data: '2026-11-20', periodo: 'manha', config: c, agoraMs: AGORA }), null);
-  assert.equal(R.validarAgendamento({ data: '2026-11-21', periodo: 'manha', config: c, agoraMs: AGORA }), null);
-  assert.equal(R.validarAgendamento({ data: '2026-11-22', periodo: 'tarde', config: c, agoraMs: AGORA }), null);
+  assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'manha', config: c, agoraMs: H(8) }), null);   // 8h → manhã (já iniciada)
+  assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: H(11) }), null);  // 11h → tarde
+  assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: H(14) }), null);  // 14h → tarde (já iniciada)
+  assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'manha', config: c, agoraMs: H(11, 59) }), null);
+  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'manha', config: c, agoraMs: H(12) }), /já terminou/);   // manhã acabou
+  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: H(17) }), /já terminou/);
+  assert.match(R.validarAgendamento({ data: '2026-11-18', periodo: 'tarde', config: c, agoraMs: H(8) }), /já terminou/);
+  for (const modo of ['24h', '48h', 'personalizado']) {   // a antecedência configurada não impede mais
+    assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: cfg(modo, 720), agoraMs: H(14) }), null);
+  }
+  assert.ok(R.periodoEmAndamento('2026-11-19', 'manha', H(8)) && !R.periodoEmAndamento('2026-11-19', 'tarde', H(8)));
 });
 
-test('regra: 24h, 48h e personalizada', () => {
-  assert.match(R.validarAgendamento({ data: '2026-11-20', periodo: 'manha', config: cfg('24h'), agoraMs: AGORA }), /24 horas/);
-  assert.equal(R.validarAgendamento({ data: '2026-11-20', periodo: 'tarde', config: cfg('24h'), agoraMs: AGORA }), null);
-  assert.match(R.validarAgendamento({ data: '2026-11-20', periodo: 'tarde', config: cfg('48h'), agoraMs: AGORA }), /48 horas/);
-  assert.equal(R.validarAgendamento({ data: '2026-11-23', periodo: 'manha', config: cfg('personalizado', 72), agoraMs: AGORA }), null);
-  assert.match(R.validarAgendamento({ data: '2026-11-20', periodo: 'tarde', config: cfg('personalizado', 72), agoraMs: AGORA }), /72 horas/);
+test('marca de última hora segue o prazo recomendado', () => {
+  assert.equal(R.ehUltimaHora({ data: '2026-11-19', periodo: 'manha', config: cfg('proximo_dia_util'), agoraMs: H(8) }), true);
+  assert.equal(R.ehUltimaHora({ data: '2026-11-20', periodo: 'manha', config: cfg('proximo_dia_util'), agoraMs: H(8) }), false);
+  assert.equal(R.ehUltimaHora({ data: '2026-11-20', periodo: 'manha', config: cfg('24h'), agoraMs: H(8) }), true);    // faltam 23 h
+  assert.equal(R.ehUltimaHora({ data: '2026-11-20', periodo: 'tarde', config: cfg('24h'), agoraMs: H(8) }), false);   // faltam 29 h
+  assert.equal(R.ehUltimaHora({ data: '2026-11-21', periodo: 'manha', config: cfg('personalizado', 72), agoraMs: H(8) }), true);   // faltam 71 h
+  assert.equal(R.ehUltimaHora({ data: '2026-11-23', periodo: 'manha', config: cfg('personalizado', 72), agoraMs: H(8) }), false);  // faltam 95 h
 });
 
-test('administrador ignora antecedência mas não o passado', () => {
-  const c = cfg('48h');
-  assert.equal(R.validarAgendamento({ data: '2026-11-19', periodo: 'tarde', config: c, agoraMs: AGORA, admin: true }), null);
-  assert.match(R.validarAgendamento({ data: '2026-11-19', periodo: 'manha', config: c, agoraMs: AGORA, admin: true }), /já começou/);
-  assert.equal(R.validarAgendamento({ data: '2026-11-22', periodo: 'manha', config: c, agoraMs: AGORA, admin: true }), null);
-});
-
-test('primeira data permitida', () => {
-  assert.equal(R.primeiraDataPermitida({ config: cfg('proximo_dia_util'), agoraMs: AGORA }), '2026-11-20');
-  assert.equal(R.primeiraDataPermitida({ config: cfg('48h'), agoraMs: AGORA }), '2026-11-21');
+test('primeira data permitida: hoje enquanto a tarde não terminou', () => {
+  assert.equal(R.primeiraDataPermitida({ agoraMs: H(8) }), '2026-11-19');
+  assert.equal(R.primeiraDataPermitida({ agoraMs: H(16, 59) }), '2026-11-19');
+  assert.equal(R.primeiraDataPermitida({ agoraMs: H(17) }), '2026-11-20');
 });
 
 test('grade e filtros da agenda', () => {

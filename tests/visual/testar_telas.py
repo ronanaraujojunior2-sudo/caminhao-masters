@@ -371,6 +371,19 @@ with sync_playwright() as pw:
     assert not any(r['fn'] == 'criar_solicitacao' for r in p.evaluate('window.__rpcs || []')), 'formulário inválido não pode chegar ao banco'
     foto(p, '41c-campos-obrigatorios', False)
     print('ok - formulário: asterisco nos obrigatórios, espaços não valem, cada campo vazio apontado com mensagem, nada enviado')
+    # ---- última hora: data de HOJE ----
+    import datetime as _dt2
+    agora_mao = _dt2.datetime.utcnow() - _dt2.timedelta(hours=4); hora = agora_mao.hour + agora_mao.minute / 60
+    p.fill('#f input[name=data]', agora_mao.date().isoformat()); p.dispatch_event('#f input[name=data]', 'change'); p.wait_for_timeout(500)
+    estado_p = {v: p.locator(f'#f input[name=periodo][value={v}]').is_enabled() for v in ('manha', 'tarde')}
+    textos = p.locator('#periodos .opcao-periodo').all_inner_texts()
+    assert p.get_attribute('#f input[name=data]', 'min') <= agora_mao.date().isoformat() or hora >= 17, 'hoje deveria poder ser escolhido'
+    assert estado_p['manha'] == (hora < 12) and estado_p['tarde'] == (hora < 17), 'períodos de hoje incorretos às %.2fh: %s %s' % (hora, estado_p, textos)
+    if hora < 12: assert ('Em andamento' in textos[0]) == (hora >= 7), textos
+    if hora < 17: assert 'última hora' in textos[1].lower() or 'Em andamento' in textos[1], textos
+    foto(p, '41d-ultima-hora-hoje', False)
+    print('ok - última hora: às %02dh%02d o formulário aceita hoje (manhã %s, tarde %s) e avisa “Em andamento / última hora”' % (agora_mao.hour, agora_mao.minute,
+          'liberada' if estado_p['manha'] else 'encerrada', 'liberada' if estado_p['tarde'] else 'encerrada'))
     caixa = p.locator('.busca-obra input'); caixa.tap(); caixa.fill('exemplo')
     p.wait_for_selector('.bo-lista li[data-i]'); foto(p, '41b-pesquisa-obra-celular', False)
     p.locator('.bo-lista li[data-i]').first.tap(); p.wait_for_timeout(200)
